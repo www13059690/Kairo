@@ -21,9 +21,10 @@ rustyline = "14"
 walkdir = "2"
 base64 = "0.22"
 zip = "2"
+pdf-extract = { version = "0.7", optional = true }
 
 [features]
-default = []
-# pdf-support = ["dep:pdf-extract"]
-# docx-support = ["dep:docx-rs"]
-# pptx-support = ["dep:pptx-rs"]
+default = ["pdf-support", "docx-support", "pptx-support"]
+pdf-support = ["dep:pdf-extract"]
+docx-support = []
+pptx-support = []
