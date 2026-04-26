@@ -1,0 +1,113 @@
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "qdrant-cli")]
+#[command(about = "个人 RAG CLI 工具 — 基于 Qdrant 的文档问答系统")]
+#[command(version)]
+pub struct Cli {
+    /// 配置文件路径
+    #[arg(short, long, global = true)]
+    pub config: Option<PathBuf>,
+
+    /// 详细日志输出
+    #[arg(short, long, global = true)]
+    pub verbose: bool,
+
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Subcommand)]
+pub enum Commands {
+    /// 文档集管理
+    Collection {
+        #[command(subcommand)]
+        command: CollectionCommands,
+    },
+    /// 文档管理
+    Doc {
+        #[command(subcommand)]
+        command: DocCommands,
+    },
+    /// RAG 问答
+    Ask(AskArgs),
+    /// 配置管理
+    Config {
+        #[command(subcommand)]
+        command: ConfigCommands,
+    },
+}
+
+#[derive(Parser, Clone)]
+pub struct AskArgs {
+    /// 文档集名称
+    pub collection: String,
+    /// 不加载/保存对话历史
+    #[arg(long)]
+    pub no_history: bool,
+    /// 检索片段数量
+    #[arg(long, default_value = "5")]
+    pub top_k: usize,
+    /// 自定义系统提示词
+    #[arg(long)]
+    pub system_prompt: Option<String>,
+}
+
+#[derive(Subcommand)]
+pub enum CollectionCommands {
+    /// 创建新文档集
+    Create {
+        /// 文档集名称
+        name: String,
+        /// 距离度量方式
+        #[arg(long, default_value = "cosine")]
+        distance: String,
+    },
+    /// 列出所有文档集
+    List,
+    /// 删除文档集
+    Delete {
+        /// 文档集名称
+        name: String,
+    },
+    /// 查看文档集信息
+    Info {
+        /// 文档集名称
+        name: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DocCommands {
+    /// 添加文档到文档集
+    Add {
+        /// 文档集名称
+        collection: String,
+        /// 文件或目录路径
+        path: PathBuf,
+        /// 跳过已存在的文档
+        #[arg(long)]
+        skip_existing: bool,
+    },
+    /// 从文档集移除文档
+    Remove {
+        /// 文档集名称
+        collection: String,
+        /// 文档 ID
+        doc_id: String,
+    },
+    /// 列出文档集中的文档
+    List {
+        /// 文档集名称
+        collection: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ConfigCommands {
+    /// 初始化默认配置文件
+    Init,
+    /// 显示当前配置
+    Show,
+}
