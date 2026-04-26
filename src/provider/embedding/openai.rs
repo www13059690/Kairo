@@ -66,28 +66,16 @@ impl EmbeddingProvider for OpenAiEmbed {
             .json()
             .await?;
 
-        let mut embeddings: Vec<Vec<f32>> = response
+        let mut embeddings: Vec<(usize, Vec<f32>)> = response
             .data
             .into_iter()
-            .map(|d| d.embedding)
+            .map(|d| (d.index, d.embedding))
             .collect();
 
         // Sort by index to ensure order matches input
-        embeddings.sort_by(|a, b| {
-            let idx_a = response
-                .data
-                .iter()
-                .position(|d| d.embedding == *a)
-                .unwrap_or(0);
-            let idx_b = response
-                .data
-                .iter()
-                .position(|d| d.embedding == *b)
-                .unwrap_or(0);
-            idx_a.cmp(&idx_b)
-        });
+        embeddings.sort_by_key(|(idx, _)| *idx);
 
-        Ok(embeddings)
+        Ok(embeddings.into_iter().map(|(_, vec)| vec).collect())
     }
 
     fn dimension(&self) -> usize {

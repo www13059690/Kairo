@@ -1,3 +1,5 @@
+pub mod openai;
+
 use crate::infra::error::Result;
 use crate::model::chat::ChatMessage;
 use crate::model::config::LlmConfig;
@@ -16,7 +18,7 @@ pub trait LlmProvider: Send + Sync {
 /// Factory: create an LLM provider from config.
 pub fn create_provider(config: &LlmConfig) -> Result<Box<dyn LlmProvider>> {
     match config.provider.as_str() {
-        "openai" => Ok(Box::new(super::llm::openai::OpenAiLlm::new(config)?)),
+        "openai" => Ok(Box::new(openai::OpenAiLlm::new(config)?)),
         other => Err(crate::infra::error::AppError::Config(format!(
             "未知的 LLM 提供者: {other}"
         ))),

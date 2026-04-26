@@ -1,6 +1,6 @@
 use crate::infra::error::{AppError, Result};
 use crate::model::config::ParserConfig;
-use crate::model::document::{Chunk, DocumentMeta, ParsedDocument};
+use crate::model::document::{DocumentMeta, ParsedDocument};
 use crate::parser::registry::DocumentParser;
 use crate::parser::text::chunk_text;
 use async_trait::async_trait;

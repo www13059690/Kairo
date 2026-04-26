@@ -1,3 +1,5 @@
+pub mod openai;
+
 use crate::infra::error::Result;
 use crate::model::config::VisionConfig;
 use async_trait::async_trait;
@@ -16,7 +18,7 @@ pub trait VisionProvider: Send + Sync {
 /// Factory: create a vision provider from config.
 pub fn create_provider(config: &VisionConfig) -> Result<Box<dyn VisionProvider>> {
     match config.provider.as_str() {
-        "openai" => Ok(Box::new(super::vision::openai::OpenAiVision::new(config)?)),
+        "openai" => Ok(Box::new(openai::OpenAiVision::new(config)?)),
         other => Err(crate::infra::error::AppError::Config(format!(
             "未知的 Vision 提供者: {other}"
         ))),

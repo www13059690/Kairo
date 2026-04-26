@@ -1,7 +1,7 @@
 use crate::infra::error::{AppError, Result};
 use crate::store::client::StoreClient;
 use qdrant_client::qdrant::{
-    CollectionStatus, CreateCollection, Distance, VectorParams, VectorsConfig,
+    CreateCollection, Distance, VectorParams, VectorsConfig,
 };
 
 /// Manage Qdrant collections.
@@ -81,12 +81,12 @@ impl<'a> CollectionManager<'a> {
 
         Ok(CollectionInfo {
             name: name.to_string(),
-            vectors_count: result.vectors_count as usize,
+            vectors_count: result.points_count.unwrap_or(0) as usize,
             status: format!("{:?}", result.status()),
             dimension: result
                 .config
                 .and_then(|c| c.params)
-                .map(|p| p.vectors_config)
+                .and_then(|p| p.vectors_config)
                 .and_then(|v| match v.config {
                     Some(qdrant_client::qdrant::vectors_config::Config::Params(p)) => {
                         Some(p.size as usize)

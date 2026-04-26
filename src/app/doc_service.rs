@@ -1,7 +1,6 @@
 use crate::infra::error::{AppError, Result};
 use crate::infra::fs::collect_files;
 use crate::model::config::{EmbeddingConfig, ParserConfig, QdrantConfig, VisionConfig};
-use crate::model::document::ParsedDocument;
 use crate::parser::registry::ParserRegistry;
 use crate::provider::embedding::EmbeddingProvider;
 use crate::provider::vision::VisionProvider;

@@ -1,3 +1,6 @@
+pub mod local;
+pub mod openai;
+
 use crate::infra::error::Result;
 use crate::model::config::EmbeddingConfig;
 use async_trait::async_trait;
@@ -18,8 +21,8 @@ pub trait EmbeddingProvider: Send + Sync {
 /// Factory: create an embedding provider from config.
 pub fn create_provider(config: &EmbeddingConfig) -> Result<Box<dyn EmbeddingProvider>> {
     match config.provider.as_str() {
-        "openai" => Ok(Box::new(super::embedding::openai::OpenAiEmbed::new(config)?)),
-        "local" => Ok(Box::new(super::embedding::local::LocalEmbed::new(config)?)),
+        "openai" => Ok(Box::new(openai::OpenAiEmbed::new(config)?)),
+        "local" => Ok(Box::new(local::LocalEmbed::new(config)?)),
         other => Err(crate::infra::error::AppError::Config(format!(
             "未知的 Embedding 提供者: {other}"
         ))),
