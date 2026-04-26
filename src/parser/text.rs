@@ -68,9 +68,9 @@ mod tests {
     fn test_chunk_text_basic() {
         let text = "abcdefghijklmnopqrstuvwxyz";
         let chunks = chunk_text(text, 10, 2);
-        assert_eq!(chunks.len(), 4);
+        assert_eq!(chunks.len(), 3);
         assert_eq!(chunks[0].content, "abcdefghij");
-        assert_eq!(chunks[1].content, "ijklmnopqrst");
+        assert_eq!(chunks[1].content, "ijklmnopqr");
         assert_eq!(chunks[0].index, 0);
         assert_eq!(chunks[1].index, 1);
     }
