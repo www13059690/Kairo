@@ -1,5 +1,6 @@
 pub mod local;
 pub mod openai;
+pub mod qwen;
 
 use crate::infra::error::Result;
 use crate::model::config::EmbeddingConfig;
@@ -23,6 +24,7 @@ pub fn create_provider(config: &EmbeddingConfig) -> Result<Box<dyn EmbeddingProv
     match config.provider.as_str() {
         "openai" => Ok(Box::new(openai::OpenAiEmbed::new(config)?)),
         "local" => Ok(Box::new(local::LocalEmbed::new(config)?)),
+        "qwen" => Ok(Box::new(qwen::QwenEmbed::new(config)?)),
         other => Err(crate::infra::error::AppError::Config(format!(
             "未知的 Embedding 提供者: {other}"
         ))),
