@@ -37,6 +37,15 @@ pub enum Commands {
         #[command(subcommand)]
         command: ConfigCommands,
     },
+    /// 调试 RAG 管道各步骤，输出中间产物到文件
+    Debug {
+        /// 输出目录
+        #[arg(long, default_value = ".debug")]
+        out_dir: PathBuf,
+
+        #[command(subcommand)]
+        command: DebugCommands,
+    },
 }
 
 #[derive(Parser, Clone)]
@@ -101,6 +110,46 @@ pub enum DocCommands {
     List {
         /// 文档集名称
         collection: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum DebugCommands {
+    /// 解析文档，输出 chunks 到 .debug/parse/
+    Parse {
+        /// 文件路径
+        path: PathBuf,
+    },
+    /// 解析文档并生成向量嵌入，输出到 .debug/embed/
+    Embed {
+        /// 文件路径
+        path: PathBuf,
+    },
+    /// 对图片生成描述，输出到 .debug/vision/
+    Vision {
+        /// 图片文件路径
+        path: PathBuf,
+    },
+    /// 向量化问题并检索，输出到 .debug/search/
+    Search {
+        /// 目标文档集
+        collection: String,
+        /// 检索问题
+        question: String,
+    },
+    /// 构建完整 LLM prompt，输出到 .debug/prompt/
+    Prompt {
+        /// 目标文档集
+        collection: String,
+        /// 用户问题
+        question: String,
+    },
+    /// 完整 RAG 流程，每步产物落盘到 .debug/chat/
+    Chat {
+        /// 目标文档集
+        collection: String,
+        /// 用户问题
+        question: String,
     },
 }
 

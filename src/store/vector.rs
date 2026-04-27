@@ -3,6 +3,7 @@ use crate::store::client::StoreClient;
 use qdrant_client::qdrant::{
     PointStruct, ScoredPoint, SearchPoints, UpsertPointsBuilder, Value,
 };
+use serde::Serialize;
 use uuid::Uuid;
 
 /// Vector operations: upsert and search.
@@ -124,7 +125,7 @@ pub struct ChunkData {
 }
 
 /// Result of a vector search.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct SearchResult {
     pub score: f32,
     pub text: String,

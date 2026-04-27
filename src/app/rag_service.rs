@@ -117,7 +117,7 @@ impl RagService {
     }
 }
 
-fn build_context(results: &[SearchResult]) -> String {
+pub(crate) fn build_context(results: &[SearchResult]) -> String {
     results
         .iter()
         .enumerate()

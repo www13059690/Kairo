@@ -17,7 +17,7 @@ pub struct DocumentMeta {
 }
 
 /// Result of parsing a document — a list of chunks plus metadata.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ParsedDocument {
     pub chunks: Vec<Chunk>,
     pub metadata: DocumentMeta,

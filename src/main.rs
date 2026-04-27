@@ -1,6 +1,6 @@
+use P_RAG::cli::args::{Cli, Commands};
+use P_RAG::infra::config::load_config;
 use clap::Parser;
-use qdrant_cli::cli::args::{Cli, Commands};
-use qdrant_cli::infra::config::load_config;
 use tracing::Level;
 
 #[tokio::main]
@@ -28,17 +28,14 @@ async fn main() {
 
     // Dispatch commands
     let result = match cli.command {
-        Commands::Collection { command } => {
-            qdrant_cli::cli::collection::handle(command, &config).await
-        }
-        Commands::Doc { command } => {
-            qdrant_cli::cli::doc::handle(command, &config).await
-        }
-        Commands::Ask(args) => {
-            qdrant_cli::cli::ask::handle(args, &config).await
-        }
+        Commands::Collection { command } => P_RAG::cli::collection::handle(command, &config).await,
+        Commands::Doc { command } => P_RAG::cli::doc::handle(command, &config).await,
+        Commands::Ask(args) => P_RAG::cli::ask::handle(args, &config).await,
         Commands::Config { command } => {
-            qdrant_cli::cli::config::handle(command, cli.config.as_deref()).await
+            P_RAG::cli::config::handle(command, cli.config.as_deref()).await
+        }
+        Commands::Debug { command, out_dir } => {
+            P_RAG::cli::debug::handle(command, &config, out_dir).await
         }
     };
 
