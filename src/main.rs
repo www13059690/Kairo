@@ -37,6 +37,10 @@ async fn main() {
         Commands::Debug { command, out_dir } => {
             P_RAG::cli::debug::handle(command, &config, out_dir).await
         }
+        Commands::Data {
+            collection,
+            command,
+        } => P_RAG::cli::data::handle(&collection, command, &config).await,
     };
 
     if let Err(e) = result {

@@ -46,6 +46,14 @@ pub enum Commands {
         #[command(subcommand)]
         command: DebugCommands,
     },
+    /// 直接查询和操作 Qdrant point 数据
+    Data {
+        /// 文档集名称
+        collection: String,
+
+        #[command(subcommand)]
+        command: DataCommands,
+    },
 }
 
 #[derive(Parser, Clone)]
@@ -159,4 +167,53 @@ pub enum ConfigCommands {
     Init,
     /// 显示当前配置
     Show,
+}
+
+#[derive(Subcommand)]
+pub enum DataCommands {
+    /// 分页列出 points（cursor-based 翻页）
+    List {
+        /// 返回数量
+        #[arg(long, default_value = "50")]
+        limit: u64,
+        /// 翻页游标（上一页返回的 next_cursor 值）
+        #[arg(long)]
+        cursor: Option<String>,
+        /// JSON 格式输出
+        #[arg(long)]
+        json: bool,
+        /// 包含向量
+        #[arg(long)]
+        with_vector: bool,
+    },
+    /// 查看单个 point 详情
+    Show {
+        /// Point ID (UUID)
+        id: String,
+        /// JSON 格式输出
+        #[arg(long)]
+        json: bool,
+        /// 包含向量
+        #[arg(long)]
+        with_vector: bool,
+    },
+    /// 统计 point 数量
+    Count {
+        /// 按 doc_id 分组统计
+        #[arg(long)]
+        by_doc: bool,
+    },
+    /// 删除单个 point
+    Delete {
+        /// Point ID (UUID)
+        id: String,
+    },
+    /// 按 doc_id 批量删除
+    DeleteByDoc {
+        /// 文档 ID
+        doc_id: String,
+        /// 跳过确认
+        #[arg(long)]
+        force: bool,
+    },
 }
