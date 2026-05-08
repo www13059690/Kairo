@@ -1,11 +1,15 @@
-use crate::infra::error::Result;
-use crate::model::config::{CrawlConfig, Source};
-use reqwest::Client;
-use std::path::{Path, PathBuf};
+use crate::app::crawl::extractor::{ContentExtractor, CrwContentExtractor};
+use crate::app::crawl::fetcher::{HttpFetcher, PageFetcher};
+use crate::app::crawl::store::{MarkdownFileStore, PageStore};
+use crate::infra::error::{AppError, Result};
+use crate::model::config::{CrawlConfig, FetcherKind, Source};
+use std::path::PathBuf;
 use std::time::Duration;
 
 pub struct CrawlService {
-    http_client: Client,
+    fetcher: HttpFetcher,
+    extractor: CrwContentExtractor,
+    store: MarkdownFileStore,
     config: CrawlConfig,
 }
 
@@ -24,12 +28,13 @@ impl CrawlReport {
 
 impl CrawlService {
     pub fn new(config: CrawlConfig) -> Result<Self> {
-        let http_client = Client::builder()
-            .timeout(Duration::from_secs(config.timeout))
-            .user_agent(config.user_agent.clone())
-            .build()?;
+        let fetcher = HttpFetcher::new(config.timeout, config.user_agent.clone())?;
+        let extractor = CrwContentExtractor;
+        let store = MarkdownFileStore::new(config.output_dir.clone());
         Ok(Self {
-            http_client,
+            fetcher,
+            extractor,
+            store,
             config,
         })
     }
@@ -66,49 +71,20 @@ impl CrawlService {
         report
     }
 
-    pub async fn scrape_url(&self, url: &str) -> Result<(String, String)> {
-        let response = self
-            .http_client
-            .get(url)
-            .timeout(Duration::from_secs(self.config.timeout))
-            .send()
-            .await?
-            .error_for_status()?;
-
-        let html = response.text().await?;
-        let metadata = crw_extract::readability::extract_metadata(&html);
-        let title = metadata.title.unwrap_or_else(|| "untitled".to_string());
-        let markdown = crw_extract::markdown::html_to_markdown(&html);
-
-        Ok((title, markdown))
-    }
-
     async fn crawl_source(&self, source: &Source) -> Result<PathBuf> {
-        let (title, markdown) = self.scrape_url(&source.url).await?;
-        let file_title = if title.trim().is_empty() || title == "untitled" {
-            source.name.as_str()
-        } else {
-            title.as_str()
-        };
-        self.save_markdown(&source.name, file_title, &markdown)
-            .await
-    }
-
-    async fn save_markdown(
-        &self,
-        source_name: &str,
-        title: &str,
-        markdown: &str,
-    ) -> Result<PathBuf> {
-        let dir_name = sanitize_dir_name(source_name);
-        let file_name = sanitize_filename(title);
-        let output_dir = Path::new(&self.config.output_dir).join(dir_name);
-        tokio::fs::create_dir_all(&output_dir).await?;
-
-        let file_path = output_dir.join(format!("{file_name}.md"));
-        tokio::fs::write(&file_path, markdown).await?;
-
-        Ok(file_path)
+        match &source.fetcher {
+            FetcherKind::Http => {
+                let fetched = self.fetcher.fetch(source).await?;
+                let extracted = self.extractor.extract(source, &fetched)?;
+                self.store.save(source, &extracted).await
+            }
+            FetcherKind::CrwRenderer | FetcherKind::CrwServer | FetcherKind::BrowserProfile => {
+                Err(AppError::Config(format!(
+                    "fetcher {:?} 已预留但基础版尚未实现: {}",
+                    source.fetcher, source.name
+                )))
+            }
+        }
     }
 }
 
@@ -202,5 +178,18 @@ mod tests {
     fn test_sanitize_dir_name() {
         assert_eq!(sanitize_dir_name("Hacker News"), "hacker-news");
         assert_eq!(sanitize_dir_name("Rust Blog"), "rust-blog");
+    }
+
+    #[tokio::test]
+    async fn test_crawl_service_counts_source_failure() {
+        let mut config = CrawlConfig::default();
+        config.timeout = 1;
+        let service = CrawlService::new(config).unwrap();
+        let sources = vec![Source::new("bad", "http://127.0.0.1:9/not-open")];
+
+        let report = service.crawl_all(&sources).await;
+        assert_eq!(report.success, 0);
+        assert_eq!(report.failed, 1);
+        assert_eq!(report.errors.len(), 1);
     }
 }
