@@ -10,9 +10,7 @@ pub fn resolve_auth_headers(auth: &AuthConfig) -> Result<Vec<(HeaderName, Header
                 AppError::Config(format!("认证 Cookie 环境变量不存在或不可读取: {env}"))
             })?;
             if value.trim().is_empty() {
-                return Err(AppError::Config(format!(
-                    "认证 Cookie 环境变量为空: {env}"
-                )));
+                return Err(AppError::Config(format!("认证 Cookie 环境变量为空: {env}")));
             }
             let header_value = HeaderValue::from_str(&value).map_err(|e| {
                 AppError::Config(format!("认证 Cookie 环境变量 {env} 不是合法 Header: {e}"))
@@ -29,9 +27,8 @@ pub fn resolve_auth_headers(auth: &AuthConfig) -> Result<Vec<(HeaderName, Header
                 if expanded.trim().is_empty() {
                     return Err(AppError::Config(format!("认证 Header 值为空: {name}")));
                 }
-                let header_value = HeaderValue::from_str(&expanded).map_err(|e| {
-                    AppError::Config(format!("认证 Header 值不合法: {name}: {e}"))
-                })?;
+                let header_value = HeaderValue::from_str(&expanded)
+                    .map_err(|e| AppError::Config(format!("认证 Header 值不合法: {name}: {e}")))?;
                 resolved.push((header_name, header_value));
             }
             Ok(resolved)
@@ -52,7 +49,9 @@ pub fn expand_env_placeholders(value: &str) -> Result<String> {
         })?;
         let env_name = &after_start[..end];
         if env_name.trim().is_empty() {
-            return Err(AppError::Config("认证 Header 环境变量占位符为空".to_string()));
+            return Err(AppError::Config(
+                "认证 Header 环境变量占位符为空".to_string(),
+            ));
         }
         let env_value = std::env::var(env_name).map_err(|_| {
             AppError::Config(format!("认证 Header 环境变量不存在或不可读取: {env_name}"))

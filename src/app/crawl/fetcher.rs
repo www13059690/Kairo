@@ -69,8 +69,7 @@ impl PageFetcher for HttpFetcher {
         let status = response.status();
         let final_url = response.url().to_string();
 
-        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN
-        {
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
             return Err(AppError::Config(format!(
                 "HTTP {}，认证可能失效或权限不足: {}",
                 status.as_u16(),
