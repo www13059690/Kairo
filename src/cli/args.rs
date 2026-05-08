@@ -54,6 +54,22 @@ pub enum Commands {
         #[command(subcommand)]
         command: DataCommands,
     },
+    /// 语义搜索，直接输出检索结果
+    Search(SearchArgs),
+}
+
+#[derive(Parser, Clone)]
+pub struct SearchArgs {
+    /// 文档集名称
+    pub collection: String,
+    /// 搜索查询文本
+    pub query: String,
+    /// 返回结果数量
+    #[arg(short = 'k', long, default_value = "5", value_parser = parse_top_k)]
+    pub top_k: usize,
+    /// JSON 格式输出
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Parser, Clone)]
@@ -64,11 +80,20 @@ pub struct AskArgs {
     #[arg(long)]
     pub no_history: bool,
     /// 检索片段数量
-    #[arg(long, default_value = "5")]
+    #[arg(long, default_value = "5", value_parser = parse_top_k)]
     pub top_k: usize,
     /// 自定义系统提示词
     #[arg(long)]
     pub system_prompt: Option<String>,
+}
+
+fn parse_top_k(s: &str) -> std::result::Result<usize, String> {
+    let value: usize = s.parse().map_err(|_| "必须是正整数".to_string())?;
+    if value == 0 {
+        Err("top_k 必须大于 0".to_string())
+    } else {
+        Ok(value)
+    }
 }
 
 #[derive(Subcommand)]

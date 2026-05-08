@@ -5,6 +5,9 @@ use crate::provider::embedding::EmbeddingProvider;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+/// DashScope API batch limit (texts per request).
+const BATCH_SIZE: usize = 25;
+
 /// Qwen embedding via Alibaba Cloud DashScope API.
 pub struct QwenEmbed {
     client: HttpClient,
@@ -42,13 +45,8 @@ impl QwenEmbed {
     }
 }
 
-#[async_trait]
-impl EmbeddingProvider for QwenEmbed {
-    async fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
-        if texts.is_empty() {
-            return Ok(Vec::new());
-        }
-
+impl QwenEmbed {
+    async fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
         let request = DashScopeEmbedRequest {
             model: self.model.clone(),
             input: Input {
@@ -82,6 +80,22 @@ impl EmbeddingProvider for QwenEmbed {
         embeddings.sort_by_key(|(idx, _)| *idx);
 
         Ok(embeddings.into_iter().map(|(_, vec)| vec).collect())
+    }
+}
+
+#[async_trait]
+impl EmbeddingProvider for QwenEmbed {
+    async fn embed(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>> {
+        if texts.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let mut all_embeddings = Vec::with_capacity(texts.len());
+        for batch in texts.chunks(BATCH_SIZE) {
+            let batch_embeddings = self.embed_batch(batch).await?;
+            all_embeddings.extend(batch_embeddings);
+        }
+        Ok(all_embeddings)
     }
 
     fn dimension(&self) -> usize {

@@ -1,9 +1,9 @@
 use crate::infra::error::{AppError, Result};
 use crate::store::client::StoreClient;
 use qdrant_client::qdrant::{
-    point_id, Condition, CountPointsBuilder, DeletePointsBuilder, Filter,
-    GetPointsBuilder, PointId, PointStruct, PointsIdsList, ScoredPoint, ScrollPointsBuilder,
-    SearchPoints, UpsertPointsBuilder, Value,
+    Condition, CountPointsBuilder, DeletePointsBuilder, Filter, GetPointsBuilder, PointId,
+    PointStruct, PointsIdsList, PointsOperationResponse, ScoredPoint, ScrollPointsBuilder,
+    SearchPoints, UpsertPointsBuilder, Value, point_id,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -33,14 +33,8 @@ impl<'a> VectorOps<'a> {
                 let mut payload = std::collections::HashMap::new();
                 payload.insert("text".to_string(), Value::from(chunk.text));
                 payload.insert("doc_id".to_string(), Value::from(doc_id.to_string()));
-                payload.insert(
-                    "chunk_index".to_string(),
-                    Value::from(chunk.index as i64),
-                );
-                payload.insert(
-                    "source_path".to_string(),
-                    Value::from(chunk.source_path),
-                );
+                payload.insert("chunk_index".to_string(), Value::from(chunk.index as i64));
+                payload.insert("source_path".to_string(), Value::from(chunk.source_path));
                 payload.insert("file_name".to_string(), Value::from(chunk.file_name));
                 payload.insert("doc_type".to_string(), Value::from(chunk.doc_type));
 
@@ -48,12 +42,14 @@ impl<'a> VectorOps<'a> {
             })
             .collect();
 
-        self.client
+        let response = self
+            .client
             .inner()
             .upsert_points(UpsertPointsBuilder::new(collection, points))
             .await
             .map_err(|e| AppError::Store(e.to_string()))?;
 
+        check_update_status(&response, "Upsert")?;
         Ok(())
     }
 
@@ -179,11 +175,17 @@ impl<'a> VectorOps<'a> {
             .await
             .map_err(|e| AppError::Store(e.to_string()))?;
 
-        let points: Vec<PointDetail> =
-            response.result.into_iter().map(convert_retrieved_point).collect();
+        let points: Vec<PointDetail> = response
+            .result
+            .into_iter()
+            .map(convert_retrieved_point)
+            .collect();
         let next_cursor = response.next_page_offset.map(|id| point_id_to_string(&id));
 
-        Ok(ScrollResult { points, next_cursor })
+        Ok(ScrollResult {
+            points,
+            next_cursor,
+        })
     }
 
     /// Get a single point by ID.
@@ -204,7 +206,11 @@ impl<'a> VectorOps<'a> {
             .await
             .map_err(|e| AppError::Store(e.to_string()))?;
 
-        Ok(response.result.into_iter().next().map(convert_retrieved_point))
+        Ok(response
+            .result
+            .into_iter()
+            .next()
+            .map(convert_retrieved_point))
     }
 
     /// Count points in a collection.
@@ -216,14 +222,11 @@ impl<'a> VectorOps<'a> {
             .await
             .map_err(|e| AppError::Store(e.to_string()))?;
 
-        Ok(response
-            .result
-            .map(|r| r.count as usize)
-            .unwrap_or(0))
+        Ok(response.result.map(|r| r.count as usize).unwrap_or(0))
     }
 
     /// Delete a single point by ID.
-    pub async fn delete_point(&self, collection: &str, id: &str) -> Result<bool> {
+    pub async fn delete_point(&self, collection: &str, id: &str) -> Result<()> {
         let response = self
             .client
             .inner()
@@ -237,7 +240,7 @@ impl<'a> VectorOps<'a> {
             .await
             .map_err(|e| AppError::Store(e.to_string()))?;
 
-        Ok(response.result.map(|r| r.status == 2).unwrap_or(false))
+        check_update_status(&response, "Delete")
     }
 
     /// Count points matching a doc_id filter.
@@ -256,10 +259,7 @@ impl<'a> VectorOps<'a> {
             .await
             .map_err(|e| AppError::Store(e.to_string()))?;
 
-        Ok(response
-            .result
-            .map(|r| r.count as usize)
-            .unwrap_or(0))
+        Ok(response.result.map(|r| r.count as usize).unwrap_or(0))
     }
 
     /// Delete all points matching a doc_id. Returns the count of deleted points.
@@ -270,7 +270,8 @@ impl<'a> VectorOps<'a> {
             return Ok(0);
         }
 
-        self.client
+        let response = self
+            .client
             .inner()
             .delete_points(
                 DeletePointsBuilder::new(collection)
@@ -283,8 +284,27 @@ impl<'a> VectorOps<'a> {
             .await
             .map_err(|e| AppError::Store(e.to_string()))?;
 
+        check_update_status(&response, "DeleteByDoc")?;
         Ok(count)
     }
+}
+
+fn check_update_status(
+    response: &PointsOperationResponse,
+    op: &str,
+) -> Result<()> {
+    if let Some(result) = &response.result {
+        use qdrant_client::qdrant::UpdateStatus;
+        let status =
+            UpdateStatus::try_from(result.status).unwrap_or(UpdateStatus::UnknownUpdateStatus);
+        if status != UpdateStatus::Completed && status != UpdateStatus::Acknowledged {
+            return Err(AppError::Store(format!(
+                "{} 失败，status: {:?}",
+                op, status
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn point_id_to_string(id: &PointId) -> String {
@@ -332,5 +352,342 @@ fn value_to_string(v: &Value) -> String {
         Some(Kind::DoubleValue(d)) => d.to_string(),
         Some(Kind::BoolValue(b)) => b.to_string(),
         _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // --- check_update_status tests ---
+
+    fn make_response(status: i32) -> PointsOperationResponse {
+        PointsOperationResponse {
+            result: Some(qdrant_client::qdrant::UpdateResult {
+                operation_id: Some(1),
+                status,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn make_response_no_result() -> PointsOperationResponse {
+        PointsOperationResponse {
+            result: None,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn test_check_update_status_completed() {
+        // UpdateStatus::Completed = 1
+        let response = make_response(1);
+        assert!(check_update_status(&response, "Upsert").is_ok());
+    }
+
+    #[test]
+    fn test_check_update_status_acknowledged() {
+        // UpdateStatus::Acknowledged = 2
+        let response = make_response(2);
+        assert!(check_update_status(&response, "Upsert").is_ok());
+    }
+
+    #[test]
+    fn test_check_update_status_unknown() {
+        // UpdateStatus::UnknownUpdateStatus = 0
+        let response = make_response(0);
+        let result = check_update_status(&response, "TestOp");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            AppError::Store(msg) => {
+                assert!(msg.contains("TestOp"));
+                assert!(msg.contains("失败"));
+            }
+            other => panic!("Expected Store error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_check_update_status_out_of_range() {
+        // An invalid status value that doesn't map to any known variant
+        let response = make_response(999);
+        let result = check_update_status(&response, "BadOp");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            AppError::Store(msg) => {
+                assert!(msg.contains("BadOp"));
+            }
+            other => panic!("Expected Store error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_check_update_status_no_result() {
+        // When result is None, should succeed (no status to check)
+        let response = make_response_no_result();
+        assert!(check_update_status(&response, "Upsert").is_ok());
+    }
+
+    #[test]
+    fn test_check_update_status_error_message_format() {
+        let response = make_response(0);
+        let result = check_update_status(&response, "MyOp");
+        let err_msg = result.unwrap_err().to_string();
+        assert!(err_msg.contains("MyOp"));
+        assert!(err_msg.contains("失败"));
+    }
+
+    // --- point_id_to_string tests ---
+
+    #[test]
+    fn test_point_id_to_string_uuid() {
+        let id = PointId {
+            point_id_options: Some(point_id::PointIdOptions::Uuid(
+                "test-uuid-1234".to_string(),
+            )),
+        };
+        assert_eq!(point_id_to_string(&id), "test-uuid-1234");
+    }
+
+    #[test]
+    fn test_point_id_to_string_num() {
+        let id = PointId {
+            point_id_options: Some(point_id::PointIdOptions::Num(42)),
+        };
+        assert_eq!(point_id_to_string(&id), "42");
+    }
+
+    #[test]
+    fn test_point_id_to_string_none() {
+        let id = PointId {
+            point_id_options: None,
+        };
+        assert_eq!(point_id_to_string(&id), "");
+    }
+
+    // --- value_to_string tests ---
+
+    #[test]
+    fn test_value_to_string_string() {
+        let v = Value {
+            kind: Some(qdrant_client::qdrant::value::Kind::StringValue(
+                "hello".to_string(),
+            )),
+        };
+        assert_eq!(value_to_string(&v), "hello");
+    }
+
+    #[test]
+    fn test_value_to_string_integer() {
+        let v = Value {
+            kind: Some(qdrant_client::qdrant::value::Kind::IntegerValue(42)),
+        };
+        assert_eq!(value_to_string(&v), "42");
+    }
+
+    #[test]
+    fn test_value_to_string_double() {
+        let v = Value {
+            kind: Some(qdrant_client::qdrant::value::Kind::DoubleValue(3.14)),
+        };
+        assert_eq!(value_to_string(&v), "3.14");
+    }
+
+    #[test]
+    fn test_value_to_string_bool() {
+        let v = Value {
+            kind: Some(qdrant_client::qdrant::value::Kind::BoolValue(true)),
+        };
+        assert_eq!(value_to_string(&v), "true");
+    }
+
+    #[test]
+    fn test_value_to_string_none_kind() {
+        let v = Value { kind: None };
+        assert_eq!(value_to_string(&v), "");
+    }
+
+    // --- get_payload_string tests ---
+
+    #[test]
+    fn test_get_payload_string_found() {
+        let mut payload = HashMap::new();
+        payload.insert(
+            "text".to_string(),
+            Value {
+                kind: Some(qdrant_client::qdrant::value::Kind::StringValue(
+                    "content".to_string(),
+                )),
+            },
+        );
+        let point = ScoredPoint {
+            id: Some(PointId {
+                point_id_options: Some(point_id::PointIdOptions::Uuid("id".to_string())),
+            }),
+            payload,
+            score: 0.9,
+            ..Default::default()
+        };
+        assert_eq!(get_payload_string(&point, "text"), "content");
+    }
+
+    #[test]
+    fn test_get_payload_string_missing() {
+        let point = ScoredPoint {
+            id: Some(PointId {
+                point_id_options: Some(point_id::PointIdOptions::Uuid("id".to_string())),
+            }),
+            payload: HashMap::new(),
+            score: 0.9,
+            ..Default::default()
+        };
+        assert_eq!(get_payload_string(&point, "text"), "");
+    }
+
+    #[test]
+    fn test_get_payload_string_wrong_type() {
+        let mut payload = HashMap::new();
+        payload.insert(
+            "text".to_string(),
+            Value {
+                kind: Some(qdrant_client::qdrant::value::Kind::IntegerValue(42)),
+            },
+        );
+        let point = ScoredPoint {
+            id: Some(PointId {
+                point_id_options: Some(point_id::PointIdOptions::Uuid("id".to_string())),
+            }),
+            payload,
+            score: 0.9,
+            ..Default::default()
+        };
+        // Should return empty string since the value is not a StringValue
+        assert_eq!(get_payload_string(&point, "text"), "");
+    }
+
+    // --- get_payload_int tests ---
+
+    #[test]
+    fn test_get_payload_int_found() {
+        let mut payload = HashMap::new();
+        payload.insert(
+            "chunk_index".to_string(),
+            Value {
+                kind: Some(qdrant_client::qdrant::value::Kind::IntegerValue(5)),
+            },
+        );
+        let point = ScoredPoint {
+            id: Some(PointId {
+                point_id_options: Some(point_id::PointIdOptions::Uuid("id".to_string())),
+            }),
+            payload,
+            score: 0.9,
+            ..Default::default()
+        };
+        assert_eq!(get_payload_int(&point, "chunk_index"), 5);
+    }
+
+    #[test]
+    fn test_get_payload_int_missing() {
+        let point = ScoredPoint {
+            id: Some(PointId {
+                point_id_options: Some(point_id::PointIdOptions::Uuid("id".to_string())),
+            }),
+            payload: HashMap::new(),
+            score: 0.9,
+            ..Default::default()
+        };
+        assert_eq!(get_payload_int(&point, "chunk_index"), 0);
+    }
+
+    #[test]
+    fn test_get_payload_int_wrong_type() {
+        let mut payload = HashMap::new();
+        payload.insert(
+            "chunk_index".to_string(),
+            Value {
+                kind: Some(qdrant_client::qdrant::value::Kind::StringValue(
+                    "not_an_int".to_string(),
+                )),
+            },
+        );
+        let point = ScoredPoint {
+            id: Some(PointId {
+                point_id_options: Some(point_id::PointIdOptions::Uuid("id".to_string())),
+            }),
+            payload,
+            score: 0.9,
+            ..Default::default()
+        };
+        assert_eq!(get_payload_int(&point, "chunk_index"), 0);
+    }
+
+    // --- ChunkData struct tests ---
+
+    #[test]
+    fn test_chunk_data_creation() {
+        let chunk = ChunkData {
+            vector: vec![0.1, 0.2, 0.3],
+            text: "hello".to_string(),
+            index: 0,
+            source_path: "/tmp/test.txt".to_string(),
+            file_name: "test.txt".to_string(),
+            doc_type: "text".to_string(),
+        };
+        assert_eq!(chunk.vector.len(), 3);
+        assert_eq!(chunk.text, "hello");
+        assert_eq!(chunk.index, 0);
+    }
+
+    // --- SearchResult struct tests ---
+
+    #[test]
+    fn test_search_result_debug() {
+        let result = SearchResult {
+            score: 0.95,
+            text: "test".to_string(),
+            doc_id: "doc1".to_string(),
+            chunk_index: 0,
+            source_path: "/tmp".to_string(),
+            file_name: "file.txt".to_string(),
+            doc_type: "text".to_string(),
+        };
+        let debug = format!("{:?}", result);
+        assert!(debug.contains("0.95"));
+        assert!(debug.contains("doc1"));
+    }
+
+    #[test]
+    fn test_search_result_clone() {
+        let result = SearchResult {
+            score: 0.8,
+            text: "clone me".to_string(),
+            doc_id: "d".to_string(),
+            chunk_index: 1,
+            source_path: "/p".to_string(),
+            file_name: "f".to_string(),
+            doc_type: "t".to_string(),
+        };
+        let cloned = result.clone();
+        assert_eq!(cloned.score, 0.8);
+        assert_eq!(cloned.text, "clone me");
+    }
+
+    #[test]
+    fn test_search_result_serialization() {
+        let result = SearchResult {
+            score: 0.75,
+            text: "serializable".to_string(),
+            doc_id: "doc-123".to_string(),
+            chunk_index: 2,
+            source_path: "/data/file.md".to_string(),
+            file_name: "file.md".to_string(),
+            doc_type: "text".to_string(),
+        };
+        let json = serde_json::to_string(&result).unwrap();
+        assert!(json.contains("0.75"));
+        assert!(json.contains("serializable"));
+        assert!(json.contains("doc-123"));
     }
 }

@@ -34,6 +34,7 @@ impl Default for AppConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct QdrantConfig {
     pub url: String,
     pub api_key: Option<String>,
@@ -49,6 +50,7 @@ impl Default for QdrantConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EmbeddingConfig {
     pub provider: String,
     pub api_key: Option<String>,
@@ -68,6 +70,7 @@ impl Default for EmbeddingConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct LlmConfig {
     pub provider: String,
     pub api_key: Option<String>,
@@ -87,6 +90,7 @@ impl Default for LlmConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct VisionConfig {
     pub provider: String,
     pub api_key: Option<String>,
@@ -106,6 +110,7 @@ impl Default for VisionConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ParserConfig {
     pub chunk_size: usize,
     pub chunk_overlap: usize,
@@ -121,6 +126,7 @@ impl Default for ParserConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct RagConfig {
     pub top_k: usize,
     pub system_prompt: String,
@@ -136,6 +142,7 @@ impl Default for RagConfig {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct HistoryConfig {
     pub max_messages: usize,
 }

@@ -210,12 +210,8 @@ async fn handle_count(ops: &VectorOps<'_>, collection: &str, by_doc: bool) -> Re
 /// -------- delete --------
 
 async fn handle_delete(ops: &VectorOps<'_>, collection: &str, id: &str) -> Result<()> {
-    let deleted = ops.delete_point(collection, id).await?;
-    if deleted {
-        println!("已删除 point: {}", id);
-    } else {
-        eprintln!("Point '{}' 不存在或删除失败", id);
-    }
+    ops.delete_point(collection, id).await?;
+    println!("已删除 point: {}", id);
     Ok(())
 }
 

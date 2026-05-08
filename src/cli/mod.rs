@@ -5,3 +5,4 @@ pub mod config;
 pub mod data;
 pub mod debug;
 pub mod doc;
+pub mod search;

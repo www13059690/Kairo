@@ -45,3 +45,291 @@ pub fn save_config(config: &AppConfig, path: Option<&std::path::Path>) -> Result
     std::fs::write(&path, content)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::config::*;
+    use std::io::Write;
+
+    // --- Default values tests ---
+
+    #[test]
+    fn test_appconfig_default() {
+        let config = AppConfig::default();
+        assert_eq!(config.qdrant.url, "http://localhost:6334");
+        assert!(config.qdrant.api_key.is_none());
+        assert_eq!(config.embedding.provider, "openai");
+        assert_eq!(config.embedding.model, "text-embedding-3-small");
+        assert!(config.embedding.api_key.is_none());
+        assert!(config.embedding.base_url.is_none());
+        assert_eq!(config.llm.provider, "openai");
+        assert_eq!(config.llm.model, "gpt-4o");
+        assert_eq!(config.vision.provider, "openai");
+        assert_eq!(config.vision.model, "gpt-4o");
+        assert_eq!(config.parser.chunk_size, 1000);
+        assert_eq!(config.parser.chunk_overlap, 200);
+        assert_eq!(config.rag.top_k, 5);
+        assert!(!config.rag.system_prompt.is_empty());
+        assert_eq!(config.history.max_messages, 20);
+    }
+
+    #[test]
+    fn test_qdrant_config_default() {
+        let cfg = QdrantConfig::default();
+        assert_eq!(cfg.url, "http://localhost:6334");
+        assert!(cfg.api_key.is_none());
+    }
+
+    #[test]
+    fn test_embedding_config_default() {
+        let cfg = EmbeddingConfig::default();
+        assert_eq!(cfg.provider, "openai");
+        assert_eq!(cfg.model, "text-embedding-3-small");
+        assert!(cfg.api_key.is_none());
+        assert!(cfg.base_url.is_none());
+    }
+
+    #[test]
+    fn test_llm_config_default() {
+        let cfg = LlmConfig::default();
+        assert_eq!(cfg.provider, "openai");
+        assert_eq!(cfg.model, "gpt-4o");
+        assert!(cfg.api_key.is_none());
+        assert!(cfg.base_url.is_none());
+    }
+
+    #[test]
+    fn test_vision_config_default() {
+        let cfg = VisionConfig::default();
+        assert_eq!(cfg.provider, "openai");
+        assert_eq!(cfg.model, "gpt-4o");
+    }
+
+    #[test]
+    fn test_parser_config_default() {
+        let cfg = ParserConfig::default();
+        assert_eq!(cfg.chunk_size, 1000);
+        assert_eq!(cfg.chunk_overlap, 200);
+    }
+
+    #[test]
+    fn test_rag_config_default() {
+        let cfg = RagConfig::default();
+        assert_eq!(cfg.top_k, 5);
+        assert!(!cfg.system_prompt.is_empty());
+        // Verify it's in Chinese as expected
+        assert!(cfg.system_prompt.contains("问答助手"));
+    }
+
+    #[test]
+    fn test_history_config_default() {
+        let cfg = HistoryConfig::default();
+        assert_eq!(cfg.max_messages, 20);
+    }
+
+    // --- Serialization/Deserialization round-trip tests ---
+
+    #[test]
+    fn test_appconfig_toml_roundtrip() {
+        let config = AppConfig::default();
+        let serialized = toml::to_string_pretty(&config).unwrap();
+        let deserialized: AppConfig = toml::from_str(&serialized).unwrap();
+        assert_eq!(deserialized.qdrant.url, config.qdrant.url);
+        assert_eq!(deserialized.embedding.provider, config.embedding.provider);
+        assert_eq!(deserialized.embedding.model, config.embedding.model);
+        assert_eq!(deserialized.llm.provider, config.llm.provider);
+        assert_eq!(deserialized.llm.model, config.llm.model);
+        assert_eq!(deserialized.parser.chunk_size, config.parser.chunk_size);
+        assert_eq!(deserialized.parser.chunk_overlap, config.parser.chunk_overlap);
+        assert_eq!(deserialized.rag.top_k, config.rag.top_k);
+        assert_eq!(deserialized.rag.system_prompt, config.rag.system_prompt);
+        assert_eq!(deserialized.history.max_messages, config.history.max_messages);
+    }
+
+    #[test]
+    fn test_appconfig_toml_roundtrip_custom_values() {
+        let config = AppConfig {
+            qdrant: QdrantConfig {
+                url: "http://remote:6334".to_string(),
+                api_key: Some("secret-key".to_string()),
+            },
+            embedding: EmbeddingConfig {
+                provider: "qwen".to_string(),
+                api_key: Some("dashscope-key".to_string()),
+                model: "text-embedding-v3".to_string(),
+                base_url: Some("https://custom.endpoint".to_string()),
+            },
+            llm: LlmConfig {
+                provider: "local".to_string(),
+                api_key: None,
+                model: "llama3".to_string(),
+                base_url: Some("http://localhost:11434".to_string()),
+            },
+            vision: VisionConfig {
+                provider: "openai".to_string(),
+                api_key: Some("vk".to_string()),
+                model: "gpt-4o".to_string(),
+                base_url: None,
+            },
+            parser: ParserConfig {
+                chunk_size: 500,
+                chunk_overlap: 50,
+            },
+            rag: RagConfig {
+                top_k: 10,
+                system_prompt: "Custom prompt".to_string(),
+            },
+            history: HistoryConfig { max_messages: 50 },
+        };
+
+        let serialized = toml::to_string_pretty(&config).unwrap();
+        let deserialized: AppConfig = toml::from_str(&serialized).unwrap();
+
+        assert_eq!(deserialized.qdrant.url, "http://remote:6334");
+        assert_eq!(deserialized.qdrant.api_key.as_deref(), Some("secret-key"));
+        assert_eq!(deserialized.embedding.provider, "qwen");
+        assert_eq!(deserialized.embedding.model, "text-embedding-v3");
+        assert_eq!(
+            deserialized.embedding.base_url.as_deref(),
+            Some("https://custom.endpoint")
+        );
+        assert_eq!(deserialized.llm.model, "llama3");
+        assert_eq!(deserialized.parser.chunk_size, 500);
+        assert_eq!(deserialized.parser.chunk_overlap, 50);
+        assert_eq!(deserialized.rag.top_k, 10);
+        assert_eq!(deserialized.rag.system_prompt, "Custom prompt");
+        assert_eq!(deserialized.history.max_messages, 50);
+    }
+
+    #[test]
+    fn test_parse_partial_toml() {
+        // TOML with only some fields — the rest should use defaults
+        let toml_str = r#"
+[qdrant]
+url = "http://custom:9999"
+
+[parser]
+chunk_size = 2000
+"#;
+        let config: AppConfig = toml::from_str(toml_str).unwrap();
+        assert_eq!(config.qdrant.url, "http://custom:9999");
+        assert!(config.qdrant.api_key.is_none());
+        assert_eq!(config.embedding.provider, "openai"); // default
+        assert_eq!(config.parser.chunk_size, 2000);
+        assert_eq!(config.parser.chunk_overlap, 200); // default
+        assert_eq!(config.rag.top_k, 5); // default
+    }
+
+    #[test]
+    fn test_parse_empty_toml() {
+        let config: AppConfig = toml::from_str("").unwrap();
+        assert_eq!(config.qdrant.url, "http://localhost:6334");
+        assert_eq!(config.embedding.provider, "openai");
+    }
+
+    // --- Load config tests (file-based) ---
+
+    #[test]
+    fn test_load_config_nonexistent_file() {
+        let config = load_config(Some(std::path::Path::new("/nonexistent/path/config.toml"))).unwrap();
+        // Should return defaults
+        assert_eq!(config.qdrant.url, "http://localhost:6334");
+    }
+
+    #[test]
+    fn test_load_config_valid_file() {
+        let dir = std::env::temp_dir().join("qdrant_cli_test_load");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let mut f = std::fs::File::create(&path).unwrap();
+        writeln!(
+            f,
+            r#"[qdrant]
+url = "http://test:1234"
+
+[embedding]
+provider = "qwen"
+model = "text-embedding-v2"
+"#
+        )
+        .unwrap();
+
+        let config = load_config(Some(&path)).unwrap();
+        assert_eq!(config.qdrant.url, "http://test:1234");
+        assert_eq!(config.embedding.provider, "qwen");
+        assert_eq!(config.embedding.model, "text-embedding-v2");
+        // Others should be defaults
+        assert_eq!(config.llm.provider, "openai");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_load_config_invalid_toml() {
+        let dir = std::env::temp_dir().join("qdrant_cli_test_invalid");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let mut f = std::fs::File::create(&path).unwrap();
+        writeln!(f, "this is not valid toml {{{{").unwrap();
+
+        let result = load_config(Some(&path));
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            AppError::Config(msg) => assert!(msg.contains("无法解析配置文件")),
+            other => panic!("Expected Config error, got {:?}", other),
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // --- Save config tests ---
+
+    #[test]
+    fn test_save_and_load_config_roundtrip() {
+        let dir = std::env::temp_dir().join("qdrant_cli_test_save");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+
+        let config = AppConfig {
+            qdrant: QdrantConfig {
+                url: "http://saved:6334".to_string(),
+                api_key: Some("saved-key".to_string()),
+            },
+            ..AppConfig::default()
+        };
+
+        save_config(&config, Some(&path)).unwrap();
+        assert!(path.exists());
+
+        let loaded = load_config(Some(&path)).unwrap();
+        assert_eq!(loaded.qdrant.url, "http://saved:6334");
+        assert_eq!(loaded.qdrant.api_key.as_deref(), Some("saved-key"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // --- Default path functions ---
+
+    #[test]
+    fn test_config_dir_returns_path() {
+        let dir = config_dir();
+        // Should be a valid path (not empty)
+        assert!(!dir.as_os_str().is_empty());
+    }
+
+    #[test]
+    fn test_data_dir_returns_path() {
+        let dir = data_dir();
+        assert!(!dir.as_os_str().is_empty());
+    }
+
+    #[test]
+    fn test_default_config_path_contains_filename() {
+        let path = default_config_path();
+        assert_eq!(path.file_name().unwrap().to_str().unwrap(), "config.toml");
+    }
+}

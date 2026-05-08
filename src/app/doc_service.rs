@@ -1,6 +1,7 @@
 use crate::infra::error::{AppError, Result};
 use crate::infra::fs::collect_files;
 use crate::model::config::{EmbeddingConfig, ParserConfig, QdrantConfig, VisionConfig};
+use crate::model::document::ParsedDocument;
 use crate::parser::registry::ParserRegistry;
 use crate::provider::embedding::EmbeddingProvider;
 use crate::provider::vision::VisionProvider;
@@ -10,10 +11,23 @@ use std::path::Path;
 use tracing::{info, warn};
 use uuid::Uuid;
 
+/// Step 1: Parse a file into a document with chunks.
+pub async fn parse_file(path: &Path, parser_config: &ParserConfig) -> Result<ParsedDocument> {
+    let registry = ParserRegistry::new();
+    registry.parse_file(path, parser_config).await
+}
+
+/// Step 2: Embed text chunks, returning one vector per chunk (same order).
+pub async fn embed_chunks(
+    texts: &[&str],
+    provider: &dyn EmbeddingProvider,
+) -> Result<Vec<Vec<f32>>> {
+    provider.embed(texts).await
+}
+
 /// Business logic for document import.
 pub struct DocService {
     client: StoreClient,
-    parser_registry: ParserRegistry,
     embedding_provider: Box<dyn EmbeddingProvider>,
     vision_provider: Option<Box<dyn VisionProvider>>,
     parser_config: ParserConfig,
@@ -30,15 +44,16 @@ impl DocService {
         let embedding_provider =
             crate::provider::embedding::create_provider(embedding_config)?;
 
-        let vision_provider = if vision_config.provider == "openai" {
-            Some(crate::provider::vision::create_provider(vision_config)?)
-        } else {
-            None
+        let vision_provider = match crate::provider::vision::create_provider(vision_config) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                warn!("Vision provider 不可用 ({}), 图片将不会被描述", e);
+                None
+            }
         };
 
         Ok(Self {
             client,
-            parser_registry: ParserRegistry::new(),
             embedding_provider,
             vision_provider,
             parser_config,
@@ -70,11 +85,7 @@ impl DocService {
     }
 
     async fn process_file(&self, collection: &str, path: &Path) -> Result<usize> {
-        // Parse the document
-        let mut doc = self
-            .parser_registry
-            .parse_file(path, &self.parser_config)
-            .await?;
+        let mut doc = parse_file(path, &self.parser_config).await?;
 
         // If it's an image and we have a vision provider, replace placeholder with actual description
         if doc.metadata.doc_type == "image" {
@@ -91,9 +102,8 @@ impl DocService {
             return Ok(0);
         }
 
-        // Generate embeddings
         let texts: Vec<&str> = doc.chunks.iter().map(|c| c.content.as_str()).collect();
-        let embeddings = self.embedding_provider.embed(&texts).await?;
+        let embeddings = embed_chunks(&texts, &*self.embedding_provider).await?;
 
         if embeddings.len() != doc.chunks.len() {
             return Err(AppError::Embed(

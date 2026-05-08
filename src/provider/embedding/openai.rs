@@ -11,6 +11,7 @@ pub struct OpenAiEmbed {
     model: String,
     base_url: String,
     dimension: usize,
+    supports_dimensions_param: bool,
 }
 
 impl OpenAiEmbed {
@@ -24,11 +25,11 @@ impl OpenAiEmbed {
             .clone()
             .unwrap_or_else(|| "https://api.openai.com/v1".to_string());
 
-        let dimension = match config.model.as_str() {
-            "text-embedding-3-small" => 1536,
-            "text-embedding-3-large" => 3072,
-            "text-embedding-ada-002" => 1536,
-            _ => 1536,
+        let (dimension, supports_dimensions_param) = match config.model.as_str() {
+            "text-embedding-3-small" => (1536, true),
+            "text-embedding-3-large" => (3072, true),
+            "text-embedding-ada-002" => (1536, false),
+            _ => (1536, true),
         };
 
         Ok(Self {
@@ -37,6 +38,7 @@ impl OpenAiEmbed {
             model: config.model.clone(),
             base_url,
             dimension,
+            supports_dimensions_param,
         })
     }
 }
@@ -51,6 +53,11 @@ impl EmbeddingProvider for OpenAiEmbed {
         let request = EmbeddingRequest {
             model: self.model.clone(),
             input: texts.iter().map(|s| s.to_string()).collect(),
+            dimensions: if self.supports_dimensions_param {
+                Some(self.dimension)
+            } else {
+                None
+            },
         };
 
         let response: EmbeddingResponse = self
@@ -91,6 +98,8 @@ impl EmbeddingProvider for OpenAiEmbed {
 struct EmbeddingRequest {
     model: String,
     input: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dimensions: Option<usize>,
 }
 
 #[derive(Deserialize)]

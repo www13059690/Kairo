@@ -1,11 +1,8 @@
-use crate::app::rag_service;
+use crate::app::{doc_service, rag_service};
 use crate::cli::args::DebugCommands;
 use crate::infra::error::Result;
-use crate::model::chat::ChatMessage;
 use crate::model::config::AppConfig;
-use crate::parser::registry::ParserRegistry;
 use crate::store::client::StoreClient;
-use crate::store::vector::VectorOps;
 use serde::Serialize;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -34,8 +31,7 @@ pub async fn handle(command: DebugCommands, config: &AppConfig, out_dir: PathBuf
 /// -------- parse --------
 
 async fn handle_parse(path: &Path, config: &AppConfig, out_dir: &Path) -> Result<()> {
-    let registry = ParserRegistry::new();
-    let doc = registry.parse_file(path, &config.parser).await?;
+    let doc = doc_service::parse_file(path, &config.parser).await?;
 
     let dir = out_dir.join("parse");
     fs::create_dir_all(&dir).await?;
@@ -67,12 +63,11 @@ async fn handle_vision(path: &Path, config: &AppConfig, out_dir: &Path) -> Resul
 /// -------- embed --------
 
 async fn handle_embed(path: &Path, config: &AppConfig, out_dir: &Path) -> Result<()> {
-    let registry = ParserRegistry::new();
-    let doc = registry.parse_file(path, &config.parser).await?;
+    let doc = doc_service::parse_file(path, &config.parser).await?;
 
     let texts: Vec<&str> = doc.chunks.iter().map(|c| c.content.as_str()).collect();
     let provider = crate::provider::embedding::create_provider(&config.embedding)?;
-    let embeddings = provider.embed(&texts).await?;
+    let embeddings = doc_service::embed_chunks(&texts, &*provider).await?;
 
     let chunks_with_embeddings: Vec<serde_json::Value> = doc
         .chunks
@@ -111,13 +106,9 @@ async fn handle_search(
     let client = StoreClient::new(&config.qdrant)?;
     let provider = crate::provider::embedding::create_provider(&config.embedding)?;
 
-    let query_embeddings = provider.embed(&[question]).await?;
-    let query_vector = query_embeddings.into_iter().next().unwrap_or_default();
-
-    let vector_ops = VectorOps::new(&client);
-    let results = vector_ops
-        .search(collection, query_vector.clone(), config.rag.top_k)
-        .await?;
+    let query_vector = rag_service::embed_query(question, &*provider).await?;
+    let results =
+        rag_service::search(collection, query_vector.clone(), &client, config.rag.top_k).await?;
 
     let output = serde_json::json!({
         "collection": collection,
@@ -145,22 +136,10 @@ async fn handle_prompt(
     let client = StoreClient::new(&config.qdrant)?;
     let provider = crate::provider::embedding::create_provider(&config.embedding)?;
 
-    let query_embeddings = provider.embed(&[question]).await?;
-    let query_vector = query_embeddings.into_iter().next().unwrap_or_default();
-
-    let vector_ops = VectorOps::new(&client);
-    let results = vector_ops
-        .search(collection, query_vector, config.rag.top_k)
-        .await?;
-
-    let context = rag_service::build_context(&results);
-    let history = rag_service::RagService::load_history(collection).await?;
-
-    let mut messages = vec![ChatMessage::system(&config.rag.system_prompt)];
-    messages.extend(history.messages);
-    messages.push(ChatMessage::user(format!(
-        "以下是与问题相关的文档片段：\n\n{context}\n\n用户问题：{question}"
-    )));
+    let query_vector = rag_service::embed_query(question, &*provider).await?;
+    let results =
+        rag_service::search(collection, query_vector, &client, config.rag.top_k).await?;
+    let messages = rag_service::build_messages(collection, question, &results, &config.rag).await?;
 
     let output = serde_json::json!({
         "collection": collection,
@@ -189,22 +168,10 @@ async fn handle_chat(
     let embed_provider = crate::provider::embedding::create_provider(&config.embedding)?;
     let llm_provider = crate::provider::llm::create_provider(&config.llm)?;
 
-    let query_embeddings = embed_provider.embed(&[question]).await?;
-    let query_vector: Vec<f32> = query_embeddings.into_iter().next().unwrap_or_default();
-
-    let vector_ops = VectorOps::new(&client);
-    let results = vector_ops
-        .search(collection, query_vector.clone(), config.rag.top_k)
-        .await?;
-
-    let context = rag_service::build_context(&results);
-    let history = rag_service::RagService::load_history(collection).await?;
-
-    let mut messages = vec![ChatMessage::system(&config.rag.system_prompt)];
-    messages.extend(history.messages);
-    messages.push(ChatMessage::user(format!(
-        "以下是与问题相关的文档片段：\n\n{context}\n\n用户问题：{question}"
-    )));
+    let query_vector = rag_service::embed_query(question, &*embed_provider).await?;
+    let results =
+        rag_service::search(collection, query_vector.clone(), &client, config.rag.top_k).await?;
+    let messages = rag_service::build_messages(collection, question, &results, &config.rag).await?;
 
     let answer = llm_provider.chat(&messages).await?;
 
@@ -213,7 +180,6 @@ async fn handle_chat(
         "question": question,
         "query_vector": query_vector,
         "search_results": results,
-        "context": context,
         "messages": messages,
         "answer": answer,
     });
