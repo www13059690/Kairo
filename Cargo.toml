@@ -22,9 +22,11 @@ walkdir = "2"
 base64 = "0.22"
 zip = "2"
 pdf-extract = { version = "0.7", optional = true }
+crw-extract = { version = "0.3.5", optional = true }
 
 [features]
-default = ["pdf-support", "docx-support", "pptx-support"]
+default = ["pdf-support", "docx-support", "pptx-support", "crawl-support"]
 pdf-support = ["dep:pdf-extract"]
 docx-support = []
 pptx-support = []
+crawl-support = ["dep:crw-extract"]

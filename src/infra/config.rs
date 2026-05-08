@@ -1,5 +1,5 @@
 use crate::infra::error::{AppError, Result};
-use crate::model::config::AppConfig;
+use crate::model::config::{AppConfig, SourcesConfig};
 use directories::ProjectDirs;
 use std::path::PathBuf;
 
@@ -22,6 +22,17 @@ pub fn default_config_path() -> PathBuf {
     config_dir().join("config.toml")
 }
 
+/// Returns the default sources file path next to the active config file.
+pub fn default_sources_path(config_path: Option<&std::path::Path>) -> PathBuf {
+    let config_path = config_path
+        .map(PathBuf::from)
+        .unwrap_or_else(default_config_path);
+    config_path
+        .parent()
+        .map(|parent| parent.join("sources.toml"))
+        .unwrap_or_else(|| PathBuf::from("sources.toml"))
+}
+
 /// Load configuration from a file. If the file doesn't exist, return defaults.
 pub fn load_config(path: Option<&std::path::Path>) -> Result<AppConfig> {
     let path = path.map(PathBuf::from).unwrap_or_else(default_config_path);
@@ -29,8 +40,28 @@ pub fn load_config(path: Option<&std::path::Path>) -> Result<AppConfig> {
         return Ok(AppConfig::default());
     }
     let content = std::fs::read_to_string(&path)?;
-    let config: AppConfig = toml::from_str(&content)
-        .map_err(|e| AppError::Config(format!("无法解析配置文件: {e}")))?;
+    let config: AppConfig =
+        toml::from_str(&content).map_err(|e| AppError::Config(format!("无法解析配置文件: {e}")))?;
+    Ok(config)
+}
+
+/// Load crawl source definitions from sources.toml.
+pub fn load_sources_config(
+    path: Option<&std::path::Path>,
+    config_path: Option<&std::path::Path>,
+) -> Result<SourcesConfig> {
+    let path = path
+        .map(PathBuf::from)
+        .unwrap_or_else(|| default_sources_path(config_path));
+    if !path.exists() {
+        return Err(AppError::Config(format!(
+            "sources.toml 不存在: {}，请创建该文件或使用 --sources 指定路径",
+            path.display()
+        )));
+    }
+    let content = std::fs::read_to_string(&path)?;
+    let config: SourcesConfig = toml::from_str(&content)
+        .map_err(|e| AppError::Config(format!("无法解析 sources.toml: {e}")))?;
     Ok(config)
 }
 
@@ -72,6 +103,9 @@ mod tests {
         assert_eq!(config.rag.top_k, 5);
         assert!(!config.rag.system_prompt.is_empty());
         assert_eq!(config.history.max_messages, 20);
+        assert_eq!(config.crawl.output_dir, "data/crawled");
+        assert_eq!(config.crawl.timeout, 30);
+        assert_eq!(config.crawl.delay_ms, 1000);
     }
 
     #[test]
@@ -128,6 +162,15 @@ mod tests {
         assert_eq!(cfg.max_messages, 20);
     }
 
+    #[test]
+    fn test_crawl_config_default() {
+        let cfg = CrawlConfig::default();
+        assert_eq!(cfg.output_dir, "data/crawled");
+        assert_eq!(cfg.timeout, 30);
+        assert_eq!(cfg.delay_ms, 1000);
+        assert_eq!(cfg.user_agent, "P_RAG/0.1.0");
+    }
+
     // --- Serialization/Deserialization round-trip tests ---
 
     #[test]
@@ -141,10 +184,17 @@ mod tests {
         assert_eq!(deserialized.llm.provider, config.llm.provider);
         assert_eq!(deserialized.llm.model, config.llm.model);
         assert_eq!(deserialized.parser.chunk_size, config.parser.chunk_size);
-        assert_eq!(deserialized.parser.chunk_overlap, config.parser.chunk_overlap);
+        assert_eq!(
+            deserialized.parser.chunk_overlap,
+            config.parser.chunk_overlap
+        );
         assert_eq!(deserialized.rag.top_k, config.rag.top_k);
         assert_eq!(deserialized.rag.system_prompt, config.rag.system_prompt);
-        assert_eq!(deserialized.history.max_messages, config.history.max_messages);
+        assert_eq!(
+            deserialized.history.max_messages,
+            config.history.max_messages
+        );
+        assert_eq!(deserialized.crawl.output_dir, config.crawl.output_dir);
     }
 
     #[test]
@@ -181,6 +231,12 @@ mod tests {
                 system_prompt: "Custom prompt".to_string(),
             },
             history: HistoryConfig { max_messages: 50 },
+            crawl: CrawlConfig {
+                output_dir: "tmp/crawled".to_string(),
+                timeout: 10,
+                delay_ms: 250,
+                user_agent: "TestAgent/1.0".to_string(),
+            },
         };
 
         let serialized = toml::to_string_pretty(&config).unwrap();
@@ -200,6 +256,10 @@ mod tests {
         assert_eq!(deserialized.rag.top_k, 10);
         assert_eq!(deserialized.rag.system_prompt, "Custom prompt");
         assert_eq!(deserialized.history.max_messages, 50);
+        assert_eq!(deserialized.crawl.output_dir, "tmp/crawled");
+        assert_eq!(deserialized.crawl.timeout, 10);
+        assert_eq!(deserialized.crawl.delay_ms, 250);
+        assert_eq!(deserialized.crawl.user_agent, "TestAgent/1.0");
     }
 
     #[test]
@@ -219,6 +279,7 @@ chunk_size = 2000
         assert_eq!(config.parser.chunk_size, 2000);
         assert_eq!(config.parser.chunk_overlap, 200); // default
         assert_eq!(config.rag.top_k, 5); // default
+        assert_eq!(config.crawl.output_dir, "data/crawled"); // default
     }
 
     #[test]
@@ -232,7 +293,8 @@ chunk_size = 2000
 
     #[test]
     fn test_load_config_nonexistent_file() {
-        let config = load_config(Some(std::path::Path::new("/nonexistent/path/config.toml"))).unwrap();
+        let config =
+            load_config(Some(std::path::Path::new("/nonexistent/path/config.toml"))).unwrap();
         // Should return defaults
         assert_eq!(config.qdrant.url, "http://localhost:6334");
     }
@@ -331,5 +393,51 @@ model = "text-embedding-v2"
     fn test_default_config_path_contains_filename() {
         let path = default_config_path();
         assert_eq!(path.file_name().unwrap().to_str().unwrap(), "config.toml");
+    }
+
+    #[test]
+    fn test_default_sources_path_next_to_config() {
+        let config_path = std::path::Path::new("/tmp/custom/config.toml");
+        let path = default_sources_path(Some(config_path));
+        assert_eq!(path, PathBuf::from("/tmp/custom/sources.toml"));
+    }
+
+    #[test]
+    fn test_load_sources_config_valid_file() {
+        let dir = std::env::temp_dir().join("qdrant_cli_test_sources");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("sources.toml");
+        let mut f = std::fs::File::create(&path).unwrap();
+        writeln!(
+            f,
+            r#"[[sources]]
+name = "Rust Blog"
+url = "https://blog.rust-lang.org"
+
+[[sources]]
+name = "Hacker News"
+url = "https://news.ycombinator.com"
+"#
+        )
+        .unwrap();
+
+        let config = load_sources_config(Some(&path), None).unwrap();
+        assert_eq!(config.sources.len(), 2);
+        assert_eq!(config.sources[0].name, "Rust Blog");
+        assert_eq!(config.sources[1].url, "https://news.ycombinator.com");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_load_sources_config_missing_file() {
+        let path = std::path::Path::new("/nonexistent/path/sources.toml");
+        let result = load_sources_config(Some(path), None);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            AppError::Config(msg) => assert!(msg.contains("sources.toml 不存在")),
+            other => panic!("Expected Config error, got {:?}", other),
+        }
     }
 }

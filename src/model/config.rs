@@ -17,6 +17,8 @@ pub struct AppConfig {
     pub rag: RagConfig,
     #[serde(default)]
     pub history: HistoryConfig,
+    #[serde(default)]
+    pub crawl: CrawlConfig,
 }
 
 impl Default for AppConfig {
@@ -29,6 +31,7 @@ impl Default for AppConfig {
             parser: ParserConfig::default(),
             rag: RagConfig::default(),
             history: HistoryConfig::default(),
+            crawl: CrawlConfig::default(),
         }
     }
 }
@@ -151,4 +154,35 @@ impl Default for HistoryConfig {
     fn default() -> Self {
         Self { max_messages: 20 }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CrawlConfig {
+    pub output_dir: String,
+    pub timeout: u64,
+    pub delay_ms: u64,
+    pub user_agent: String,
+}
+
+impl Default for CrawlConfig {
+    fn default() -> Self {
+        Self {
+            output_dir: "data/crawled".to_string(),
+            timeout: 30,
+            delay_ms: 1000,
+            user_agent: "P_RAG/0.1.0".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Source {
+    pub name: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SourcesConfig {
+    pub sources: Vec<Source>,
 }

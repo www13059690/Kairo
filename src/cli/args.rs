@@ -56,6 +56,8 @@ pub enum Commands {
     },
     /// 语义搜索，直接输出检索结果
     Search(SearchArgs),
+    /// 爬取网页并保存为 Markdown
+    Crawl(CrawlArgs),
 }
 
 #[derive(Parser, Clone)]
@@ -85,6 +87,29 @@ pub struct AskArgs {
     /// 自定义系统提示词
     #[arg(long)]
     pub system_prompt: Option<String>,
+}
+
+#[derive(Parser, Clone)]
+pub struct CrawlArgs {
+    /// sources.toml 路径
+    #[arg(short, long)]
+    pub sources: Option<PathBuf>,
+
+    /// 输出目录
+    #[arg(short, long)]
+    pub output: Option<PathBuf>,
+
+    /// 只爬取指定名称的源
+    #[arg(long)]
+    pub name: Vec<String>,
+
+    /// 爬取单个 URL
+    #[arg(long)]
+    pub url: Option<String>,
+
+    /// 详细日志输出
+    #[arg(short, long)]
+    pub verbose: bool,
 }
 
 fn parse_top_k(s: &str) -> std::result::Result<usize, String> {
