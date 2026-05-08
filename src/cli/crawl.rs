@@ -51,10 +51,7 @@ pub async fn handle(
 #[cfg(feature = "crawl-support")]
 fn resolve_sources(args: &CrawlArgs, config_path: Option<&std::path::Path>) -> Result<Vec<Source>> {
     if let Some(url) = args.url.as_ref() {
-        return Ok(vec![Source {
-            name: "custom-url".to_string(),
-            url: url.clone(),
-        }]);
+        return Ok(vec![Source::new("custom-url", url.clone())]);
     }
 
     let sources_config = load_sources_config(args.sources.as_deref(), config_path)?;
