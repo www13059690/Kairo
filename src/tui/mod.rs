@@ -1,3 +1,6 @@
+pub mod app;
+pub mod screens;
+
 use crate::cli::args::UiArgs;
 use crate::infra::error::Result;
 use crate::model::config::AppConfig;
