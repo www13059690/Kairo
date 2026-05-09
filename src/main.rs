@@ -1,12 +1,12 @@
-use P_RAG::cli::args::{Cli, Commands};
-use P_RAG::infra::config::load_config;
+use kairo::cli::args::{Cli, Commands};
+use kairo::infra::config::load_config;
 use clap::Parser;
 
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
 
-    P_RAG::cli::logging::init_tracing(&cli.command, cli.verbose);
+    kairo::cli::logging::init_tracing(&cli.command, cli.verbose);
 
     // Load configuration
     let config = match load_config(cli.config.as_deref()) {
@@ -19,24 +19,24 @@ async fn main() {
 
     // Dispatch commands
     let result = match cli.command {
-        Commands::Collection { command } => P_RAG::cli::collection::handle(command, &config).await,
-        Commands::Doc { command } => P_RAG::cli::doc::handle(command, &config).await,
-        Commands::Ask(args) => P_RAG::cli::ask::handle(args, &config).await,
+        Commands::Collection { command } => kairo::cli::collection::handle(command, &config).await,
+        Commands::Doc { command } => kairo::cli::doc::handle(command, &config).await,
+        Commands::Ask(args) => kairo::cli::ask::handle(args, &config).await,
         Commands::Config { command } => {
-            P_RAG::cli::config::handle(command, cli.config.as_deref()).await
+            kairo::cli::config::handle(command, cli.config.as_deref()).await
         }
         Commands::Debug { command, out_dir } => {
-            P_RAG::cli::debug::handle(command, &config, out_dir).await
+            kairo::cli::debug::handle(command, &config, out_dir).await
         }
         Commands::Data {
             collection,
             command,
-        } => P_RAG::cli::data::handle(&collection, command, &config).await,
-        Commands::Search(args) => P_RAG::cli::search::handle(args, &config).await,
+        } => kairo::cli::data::handle(&collection, command, &config).await,
+        Commands::Search(args) => kairo::cli::search::handle(args, &config).await,
         Commands::Crawl(args) => {
-            P_RAG::cli::crawl::handle(args, &config, cli.config.as_deref()).await
+            kairo::cli::crawl::handle(args, &config, cli.config.as_deref()).await
         }
-        Commands::Ui(args) => P_RAG::cli::ui::handle(args, &config, cli.config.as_deref()).await,
+        Commands::Ui(args) => kairo::cli::ui::handle(args, &config, cli.config.as_deref()).await,
     };
 
     if let Err(e) = result {
