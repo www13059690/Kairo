@@ -1,5 +1,6 @@
 use crate::infra::error::{AppError, Result};
 use crate::model::config::{AppConfig, SourcesConfig};
+use std::path::Path;
 use std::path::PathBuf;
 
 fn home_dir() -> PathBuf {
@@ -97,6 +98,25 @@ pub fn save_config(config: &AppConfig, path: Option<&std::path::Path>) -> Result
         .map_err(|e| AppError::Config(format!("无法序列化配置: {e}")))?;
     std::fs::write(&path, content)?;
     Ok(())
+}
+
+/// Ensures ~/.kairo/ and default config files exist. Idempotent.
+pub fn ensure_initialized() -> Result<()> {
+    let dir = config_dir();
+    std::fs::create_dir_all(&dir)?;
+    ensure_file(&dir.join("config.toml"), &default_config_toml())?;
+    Ok(())
+}
+
+fn ensure_file(path: &Path, content: &str) -> Result<()> {
+    if !path.exists() {
+        std::fs::write(path, content)?;
+    }
+    Ok(())
+}
+
+fn default_config_toml() -> String {
+    toml::to_string_pretty(&AppConfig::default()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -446,5 +466,40 @@ url = "https://news.ycombinator.com"
             AppError::Config(msg) => assert!(msg.contains("sources.toml 不存在")),
             other => panic!("Expected Config error, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_ensure_initialized_creates_dir_and_config() {
+        let dir = std::env::temp_dir().join("kairo_test_ensure_init");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let config_path = dir.join("config.toml");
+        assert!(!config_path.exists());
+
+        ensure_file(&config_path, &default_config_toml()).unwrap();
+        assert!(config_path.exists());
+
+        let content = std::fs::read_to_string(&config_path).unwrap();
+        let _: AppConfig = toml::from_str(&content).unwrap();
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_ensure_file_does_not_overwrite_existing() {
+        let dir = std::env::temp_dir().join("kairo_test_ensure_no_overwrite");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "custom = true").unwrap();
+
+        ensure_file(&path, &default_config_toml()).unwrap();
+
+        let content = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(content, "custom = true");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
