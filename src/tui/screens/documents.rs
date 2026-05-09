@@ -1,8 +1,7 @@
-use crate::tui::app::{FocusZone, UiState};
+use crate::tui::app::UiState;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    style::Style,
     widgets::{Block, Borders, Paragraph},
 };
 
