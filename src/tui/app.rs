@@ -41,6 +41,10 @@ pub struct UiState {
     pub selected_source_index: Option<usize>,
     pub sources_path: Option<std::path::PathBuf>,
     pub source_editor: Option<crate::tui::screens::source_editor::SourceEditorState>,
+    pub collections: Vec<String>,
+    pub selected_collection_index: Option<usize>,
+    pub import_path: String,
+    pub skip_existing: bool,
 }
 
 impl Default for UiState {
@@ -55,6 +59,10 @@ impl Default for UiState {
             selected_source_index: None,
             sources_path: None,
             source_editor: None,
+            collections: Vec::new(),
+            selected_collection_index: None,
+            import_path: String::from("./data/crawled"),
+            skip_existing: true,
         }
     }
 }
@@ -159,6 +167,21 @@ impl UiState {
     pub fn close_source_editor(&mut self) {
         self.source_editor = None;
     }
+
+    pub fn set_collections(&mut self, collections: Vec<String>) {
+        self.collections = collections;
+        self.selected_collection_index = if self.collections.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
+    }
+
+    pub fn selected_collection(&self) -> Option<&str> {
+        self.selected_collection_index
+            .and_then(|idx| self.collections.get(idx))
+            .map(String::as_str)
+    }
 }
 
 #[cfg(test)]
@@ -219,5 +242,12 @@ mod tests {
         assert!(removed.is_some());
         assert!(state.dirty_sources);
         assert!(state.sources.is_empty());
+    }
+
+    #[test]
+    fn test_set_collections_selects_first() {
+        let mut state = UiState::default();
+        state.set_collections(vec!["default".to_string(), "private".to_string()]);
+        assert_eq!(state.selected_collection(), Some("default"));
     }
 }

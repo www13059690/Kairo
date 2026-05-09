@@ -145,6 +145,11 @@ pub async fn remove_document_for_ui(
     service.remove_document(collection, doc_id).await
 }
 
+pub async fn list_collections_for_ui(config: &AppConfig) -> Result<Vec<String>> {
+    let service = crate::app::collection_service::CollectionService::new(&config.qdrant)?;
+    service.list().await
+}
+
 #[cfg(feature = "crawl-support")]
 pub async fn run_crawl_for_ui(
     crawl_config: CrawlConfig,

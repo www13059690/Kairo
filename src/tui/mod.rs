@@ -63,6 +63,10 @@ pub async fn run(
         Ok(sources) => state.set_sources(sources.sources),
         Err(e) => state.status = e.to_string(),
     }
+    match crate::app::ui_facade::list_collections_for_ui(config).await {
+        Ok(collections) => state.set_collections(collections),
+        Err(e) => state.status = e.to_string(),
+    }
 
     let result = loop {
         terminal.draw(|frame| render(frame, &state))?;
@@ -167,6 +171,40 @@ pub async fn run(
                             }
                         } else {
                             state.status = "No sources path configured".to_string();
+                        }
+                    }
+                    Some(events::UiAction::ImportPath) => {
+                        if let Some(collection) =
+                            state.selected_collection().map(ToString::to_string)
+                        {
+                            let path = std::path::PathBuf::from(&state.import_path);
+                            match crate::app::ui_facade::import_documents_for_ui(
+                                config,
+                                &collection,
+                                &path,
+                                state.skip_existing,
+                            )
+                            .await
+                            {
+                                Ok(summary) => {
+                                    state.add_job(
+                                        UiJobKind::Import,
+                                        collection,
+                                        UiJobStatus::Ok,
+                                        format!("{} chunks imported", summary.chunks),
+                                    );
+                                }
+                                Err(e) => {
+                                    state.add_job(
+                                        UiJobKind::Import,
+                                        collection,
+                                        UiJobStatus::Failed,
+                                        e.to_string(),
+                                    );
+                                }
+                            }
+                        } else {
+                            state.status = "No collection selected".to_string();
                         }
                     }
                     Some(events::UiAction::Cancel) => state.close_source_editor(),
