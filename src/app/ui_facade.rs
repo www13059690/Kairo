@@ -192,12 +192,12 @@ mod tests {
 
     #[test]
     fn test_ui_context_uses_sources_next_to_config() {
-        let config_path = PathBuf::from("C:/tmp/p_rag/config.toml");
+        let config_path = PathBuf::from("C:/tmp/kairo/config.toml");
         let config = crate::model::config::AppConfig::default();
 
         let ctx = UiContext::from_config(&config, Some(&config_path), None);
 
-        assert_eq!(ctx.sources_path, PathBuf::from("C:/tmp/p_rag/sources.toml"));
+        assert_eq!(ctx.sources_path, PathBuf::from("C:/tmp/kairo/sources.toml"));
         assert_eq!(ctx.crawl_output_dir, PathBuf::from("data/crawled"));
     }
 
@@ -211,7 +211,7 @@ mod tests {
 
     #[test]
     fn test_save_and_load_sources_roundtrip() {
-        let dir = std::env::temp_dir().join("p_rag_ui_facade_sources");
+        let dir = std::env::temp_dir().join("kairo_ui_facade_sources");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("sources.toml");

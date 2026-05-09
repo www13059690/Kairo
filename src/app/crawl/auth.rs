@@ -73,36 +73,36 @@ mod tests {
     #[test]
     fn test_expand_env_placeholders_replaces_values() {
         unsafe {
-            std::env::set_var("P_RAG_TEST_TOKEN_REPLACE", "abc123");
+            std::env::set_var("KAIRO_TEST_TOKEN_REPLACE", "abc123");
         }
 
-        let value = expand_env_placeholders("Bearer ${P_RAG_TEST_TOKEN_REPLACE}").unwrap();
+        let value = expand_env_placeholders("Bearer ${KAIRO_TEST_TOKEN_REPLACE}").unwrap();
         assert_eq!(value, "Bearer abc123");
 
         unsafe {
-            std::env::remove_var("P_RAG_TEST_TOKEN_REPLACE");
+            std::env::remove_var("KAIRO_TEST_TOKEN_REPLACE");
         }
     }
 
     #[test]
     fn test_expand_env_placeholders_errors_on_missing_env() {
         unsafe {
-            std::env::remove_var("P_RAG_MISSING_TOKEN");
+            std::env::remove_var("KAIRO_MISSING_TOKEN");
         }
 
-        let err = expand_env_placeholders("Bearer ${P_RAG_MISSING_TOKEN}").unwrap_err();
-        assert!(err.to_string().contains("P_RAG_MISSING_TOKEN"));
+        let err = expand_env_placeholders("Bearer ${KAIRO_MISSING_TOKEN}").unwrap_err();
+        assert!(err.to_string().contains("KAIRO_MISSING_TOKEN"));
         assert!(!err.to_string().contains("Bearer"));
     }
 
     #[test]
     fn test_resolve_auth_headers_from_cookie_env() {
         unsafe {
-            std::env::set_var("P_RAG_TEST_COOKIE", "sid=abc; theme=dark");
+            std::env::set_var("KAIRO_TEST_COOKIE", "sid=abc; theme=dark");
         }
 
         let auth = AuthConfig::Cookie {
-            env: "P_RAG_TEST_COOKIE".to_string(),
+            env: "KAIRO_TEST_COOKIE".to_string(),
         };
         let headers = resolve_auth_headers(&auth).unwrap();
         assert_eq!(headers.len(), 1);
@@ -110,20 +110,20 @@ mod tests {
         assert_eq!(headers[0].1.to_str().unwrap(), "sid=abc; theme=dark");
 
         unsafe {
-            std::env::remove_var("P_RAG_TEST_COOKIE");
+            std::env::remove_var("KAIRO_TEST_COOKIE");
         }
     }
 
     #[test]
     fn test_resolve_auth_headers_from_headers_map() {
         unsafe {
-            std::env::set_var("P_RAG_TEST_TOKEN_HEADER", "secret-token");
+            std::env::set_var("KAIRO_TEST_TOKEN_HEADER", "secret-token");
         }
 
         let mut map = BTreeMap::new();
         map.insert(
             "Authorization".to_string(),
-            "Bearer ${P_RAG_TEST_TOKEN_HEADER}".to_string(),
+            "Bearer ${KAIRO_TEST_TOKEN_HEADER}".to_string(),
         );
         let auth = AuthConfig::Headers { headers: map };
         let headers = resolve_auth_headers(&auth).unwrap();
@@ -132,7 +132,7 @@ mod tests {
         assert_eq!(headers[0].1.to_str().unwrap(), "Bearer secret-token");
 
         unsafe {
-            std::env::remove_var("P_RAG_TEST_TOKEN_HEADER");
+            std::env::remove_var("KAIRO_TEST_TOKEN_HEADER");
         }
     }
 }

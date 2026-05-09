@@ -187,7 +187,7 @@ mod tests {
         assert_eq!(cfg.output_dir, "data/crawled");
         assert_eq!(cfg.timeout, 30);
         assert_eq!(cfg.delay_ms, 1000);
-        assert_eq!(cfg.user_agent, "P_RAG/0.1.0");
+        assert_eq!(cfg.user_agent, "kairo/0.1.0");
     }
 
     #[test]

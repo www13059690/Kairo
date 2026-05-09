@@ -31,7 +31,7 @@ fn render(frame: &mut Frame<'_>, state: &UiState) {
 
     frame.render_widget(
         Paragraph::new("[Documents] [Crawl] [Jobs] [Config]")
-            .block(Block::default().title("P_RAG UI").borders(Borders::ALL)),
+            .block(Block::default().title("Kairo").borders(Borders::ALL)),
         chunks[0],
     );
 

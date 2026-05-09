@@ -171,7 +171,7 @@ impl Default for CrawlConfig {
             output_dir: "data/crawled".to_string(),
             timeout: 30,
             delay_ms: 1000,
-            user_agent: "P_RAG/0.1.0".to_string(),
+            user_agent: "kairo/0.1.0".to_string(),
         }
     }
 }

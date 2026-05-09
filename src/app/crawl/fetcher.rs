@@ -122,17 +122,17 @@ mod tests {
     #[tokio::test]
     async fn test_http_fetcher_sends_cookie_header() {
         unsafe {
-            std::env::set_var("P_RAG_FETCH_COOKIE", "sid=abc");
+            std::env::set_var("KAIRO_FETCH_COOKIE", "sid=abc");
         }
 
         let response = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 31\r\n\r\n<html><body>private</body></html>";
         let (url, handle) = run_one_request_server(response);
         let mut source = Source::new("private", url);
         source.auth = AuthConfig::Cookie {
-            env: "P_RAG_FETCH_COOKIE".to_string(),
+            env: "KAIRO_FETCH_COOKIE".to_string(),
         };
 
-        let fetcher = HttpFetcher::new(5, "P_RAG test".to_string()).unwrap();
+        let fetcher = HttpFetcher::new(5, "kairo test".to_string()).unwrap();
         let page = fetcher.fetch(&source).await.unwrap();
         let request = handle.join().unwrap();
 
@@ -141,7 +141,7 @@ mod tests {
         assert!(page.html.contains("private"));
 
         unsafe {
-            std::env::remove_var("P_RAG_FETCH_COOKIE");
+            std::env::remove_var("KAIRO_FETCH_COOKIE");
         }
     }
 
@@ -151,7 +151,7 @@ mod tests {
         let (url, _handle) = run_one_request_server(response);
         let source = Source::new("private", url);
 
-        let fetcher = HttpFetcher::new(5, "P_RAG test".to_string()).unwrap();
+        let fetcher = HttpFetcher::new(5, "kairo test".to_string()).unwrap();
         let err = fetcher.fetch(&source).await.unwrap_err();
         assert!(err.to_string().contains("401"));
         assert!(err.to_string().contains("认证"));

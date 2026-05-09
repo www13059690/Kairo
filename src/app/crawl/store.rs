@@ -42,7 +42,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_markdown_file_store_saves_under_source_dir() {
-        let dir = std::env::temp_dir().join("p_rag_crawl_store_test");
+        let dir = std::env::temp_dir().join("kairo_crawl_store_test");
         let _ = std::fs::remove_dir_all(&dir);
 
         let store = MarkdownFileStore::new(dir.to_string_lossy().to_string());
