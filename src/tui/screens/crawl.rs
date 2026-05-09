@@ -1,9 +1,11 @@
-use crate::tui::app::UiState;
+use crate::tui::app::{FocusZone, UiState};
 use crate::tui::screens::source_editor::EditorField;
 use ratatui::{
     Frame,
     layout::{Constraint, Direction, Layout, Rect},
-    widgets::{Block, Borders, Paragraph},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, BorderType, Borders, Paragraph},
 };
 
 pub fn render_crawl(frame: &mut Frame<'_>, area: Rect, state: &UiState) {
@@ -11,28 +13,32 @@ pub fn render_crawl(frame: &mut Frame<'_>, area: Rect, state: &UiState) {
         .direction(Direction::Horizontal)
         .constraints([Constraint::Percentage(40), Constraint::Percentage(60)])
         .split(area);
-    let source_rows = if state.sources.is_empty() {
-        "no sources loaded".to_string()
+    let source_focus = state.focus == FocusZone::SourceList;
+    let source_lines: Vec<Line> = if state.sources.is_empty() {
+        vec![Line::from("no sources loaded")]
     } else {
         state
             .sources
             .iter()
             .enumerate()
             .map(|(idx, source)| {
-                let prefix = if Some(idx) == state.selected_source_index {
-                    ">"
-                } else {
-                    " "
-                };
-                format!(
-                    "{prefix} {:<24} {:<10} {:?}",
+                let is_selected = Some(idx) == state.selected_source_index;
+                let text = format!(
+                    " {:<24} {:<10} {:?}",
                     source.name,
                     auth_label(&source.auth),
                     source.fetcher
-                )
+                );
+                let style = if is_selected && source_focus {
+                    Style::new().bg(Color::Cyan).fg(Color::Black).add_modifier(Modifier::BOLD)
+                } else if is_selected {
+                    Style::new().bg(Color::DarkGray).fg(Color::White)
+                } else {
+                    Style::new().fg(Color::Gray)
+                };
+                Line::from(Span::styled(text, style))
             })
-            .collect::<Vec<_>>()
-            .join("\n")
+            .collect()
     };
     let details = state
         .selected_source()
@@ -47,8 +53,24 @@ pub fn render_crawl(frame: &mut Frame<'_>, area: Rect, state: &UiState) {
         })
         .unwrap_or_else(|| "name:\nurl:\nauth:\n[Run Selected] [Edit] [New]".to_string());
 
+    let source_border_style = if source_focus {
+        Style::new().fg(Color::Cyan)
+    } else {
+        Style::default()
+    };
+    let source_border_type = if source_focus {
+        BorderType::Thick
+    } else {
+        BorderType::Plain
+    };
     frame.render_widget(
-        Paragraph::new(source_rows).block(Block::default().title("Sources").borders(Borders::ALL)),
+        Paragraph::new(source_lines).block(
+            Block::default()
+                .title("Sources")
+                .borders(Borders::ALL)
+                .border_type(source_border_type)
+                .border_style(source_border_style),
+        ),
         chunks[0],
     );
     if let Some(editor) = &state.source_editor {
@@ -108,8 +130,25 @@ pub fn render_crawl(frame: &mut Frame<'_>, area: Rect, state: &UiState) {
         );
         return;
     }
+    let detail_focus = state.focus == FocusZone::DetailPane;
+    let detail_border_style = if detail_focus {
+        Style::new().fg(Color::Cyan)
+    } else {
+        Style::default()
+    };
+    let detail_border_type = if detail_focus {
+        BorderType::Thick
+    } else {
+        BorderType::Plain
+    };
     frame.render_widget(
-        Paragraph::new(details).block(Block::default().title("Details").borders(Borders::ALL)),
+        Paragraph::new(details).block(
+            Block::default()
+                .title("Details")
+                .borders(Borders::ALL)
+                .border_type(detail_border_type)
+                .border_style(detail_border_style),
+        ),
         chunks[1],
     );
 }
