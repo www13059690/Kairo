@@ -6,5 +6,6 @@ pub mod crawl;
 pub mod data;
 pub mod debug;
 pub mod doc;
+pub mod logging;
 pub mod search;
 pub mod ui;

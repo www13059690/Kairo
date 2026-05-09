@@ -28,7 +28,7 @@ ratatui = { version = "0.29", optional = true }
 crossterm = { version = "0.28", optional = true }
 
 [features]
-default = ["pdf-support", "docx-support", "pptx-support", "crawl-support"]
+default = ["pdf-support", "docx-support", "pptx-support", "crawl-support", "tui-support"]
 pdf-support = ["dep:pdf-extract"]
 docx-support = []
 pptx-support = []

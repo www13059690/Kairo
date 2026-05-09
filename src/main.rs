@@ -1,21 +1,12 @@
 use P_RAG::cli::args::{Cli, Commands};
 use P_RAG::infra::config::load_config;
 use clap::Parser;
-use tracing::Level;
 
 #[tokio::main]
 async fn main() {
     let cli = Cli::parse();
 
-    // Initialize tracing
-    let subscriber = tracing_subscriber::fmt()
-        .with_max_level(if cli.verbose {
-            Level::DEBUG
-        } else {
-            Level::INFO
-        })
-        .finish();
-    let _ = tracing::subscriber::set_global_default(subscriber);
+    P_RAG::cli::logging::init_tracing(&cli.command, cli.verbose);
 
     // Load configuration
     let config = match load_config(cli.config.as_deref()) {
