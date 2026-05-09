@@ -5,7 +5,7 @@ pub mod screens;
 use crate::cli::args::UiArgs;
 use crate::infra::error::Result;
 use crate::model::config::AppConfig;
-use app::{UiJobKind, UiJobStatus, UiState, UiTab};
+use app::{FocusZone, UiJobKind, UiJobStatus, UiState, UiTab};
 use crossterm::{
     event::{self, Event},
     execute,
@@ -15,6 +15,8 @@ use ratatui::{
     Frame, Terminal,
     backend::CrosstermBackend,
     layout::{Constraint, Direction, Layout},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Borders, Paragraph},
 };
 use std::{io, time::Duration};
@@ -29,8 +31,27 @@ fn render(frame: &mut Frame<'_>, state: &UiState) {
         ])
         .split(frame.area());
 
+    let tabs = ["Documents", "Crawl", "Jobs", "Config"];
+    let tab_names = [UiTab::Documents, UiTab::Crawl, UiTab::Jobs, UiTab::Config];
+    let tab_spans: Vec<Span> = tab_names
+        .iter()
+        .zip(tabs.iter())
+        .map(|(tab, name)| {
+            let is_active = *tab == state.active_tab;
+            let is_focused = state.focus == FocusZone::TabBar;
+            let style = if is_active && is_focused {
+                Style::new().bg(Color::Cyan).fg(Color::Black).add_modifier(Modifier::BOLD)
+            } else if is_active {
+                Style::new().bg(Color::DarkGray).fg(Color::White)
+            } else {
+                Style::new().fg(Color::Gray)
+            };
+            Span::styled(format!("[{name}] "), style)
+        })
+        .collect();
+
     frame.render_widget(
-        Paragraph::new("[Documents] [Crawl] [Jobs] [Config]")
+        Paragraph::new(Line::from(tab_spans))
             .block(Block::default().title("Kairo").borders(Borders::ALL)),
         chunks[0],
     );
