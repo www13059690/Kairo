@@ -24,6 +24,8 @@ zip = "2"
 pdf-extract = { version = "0.7", optional = true }
 crw-extract = { version = "0.3.5", optional = true }
 crw-core = { version = "0.3.6", optional = true }
+ratatui = { version = "0.29", optional = true }
+crossterm = { version = "0.28", optional = true }
 
 [features]
 default = ["pdf-support", "docx-support", "pptx-support", "crawl-support"]
@@ -31,3 +33,4 @@ pdf-support = ["dep:pdf-extract"]
 docx-support = []
 pptx-support = []
 crawl-support = ["dep:crw-extract", "dep:crw-core"]
+tui-support = ["dep:ratatui", "dep:crossterm"]

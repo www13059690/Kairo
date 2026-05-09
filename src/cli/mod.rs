@@ -7,3 +7,4 @@ pub mod data;
 pub mod debug;
 pub mod doc;
 pub mod search;
+pub mod ui;

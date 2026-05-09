@@ -58,6 +58,8 @@ pub enum Commands {
     Search(SearchArgs),
     /// 爬取网页并保存为 Markdown
     Crawl(CrawlArgs),
+    /// 低开销终端界面，用于文档导入和爬取管理
+    Ui(UiArgs),
 }
 
 #[derive(Parser, Clone)]
@@ -110,6 +112,13 @@ pub struct CrawlArgs {
     /// 详细日志输出
     #[arg(short, long)]
     pub verbose: bool,
+}
+
+#[derive(Parser, Clone)]
+pub struct UiArgs {
+    /// sources.toml 路径
+    #[arg(short, long)]
+    pub sources: Option<PathBuf>,
 }
 
 fn parse_top_k(s: &str) -> std::result::Result<usize, String> {
@@ -266,4 +275,35 @@ pub enum DataCommands {
         #[arg(long)]
         force: bool,
     },
+}
+
+#[cfg(test)]
+mod ui_tests {
+    use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn test_parse_ui_command_defaults() {
+        let cli = Cli::parse_from(["qdrant-cli", "ui"]);
+        match cli.command {
+            Commands::Ui(args) => {
+                assert!(args.sources.is_none());
+            }
+            _ => panic!("expected ui command"),
+        }
+    }
+
+    #[test]
+    fn test_parse_ui_command_sources_path() {
+        let cli = Cli::parse_from(["qdrant-cli", "ui", "--sources", "custom-sources.toml"]);
+        match cli.command {
+            Commands::Ui(args) => {
+                assert_eq!(
+                    args.sources.as_deref(),
+                    Some(std::path::Path::new("custom-sources.toml"))
+                );
+            }
+            _ => panic!("expected ui command"),
+        }
+    }
 }

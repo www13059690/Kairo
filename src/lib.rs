@@ -5,3 +5,6 @@ pub mod model;
 pub mod parser;
 pub mod provider;
 pub mod store;
+
+#[cfg(feature = "tui-support")]
+pub mod tui;

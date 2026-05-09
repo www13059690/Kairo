@@ -45,6 +45,7 @@ async fn main() {
         Commands::Crawl(args) => {
             P_RAG::cli::crawl::handle(args, &config, cli.config.as_deref()).await
         }
+        Commands::Ui(args) => P_RAG::cli::ui::handle(args, &config, cli.config.as_deref()).await,
     };
 
     if let Err(e) = result {
