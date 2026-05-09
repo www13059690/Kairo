@@ -7,6 +7,14 @@ pub enum UiTab {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FocusZone {
+    TabBar,
+    SourceList,
+    DetailPane,
+    Editor,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiJobKind {
     Crawl,
     Import,
@@ -46,6 +54,7 @@ pub struct UiState {
     pub import_path: String,
     pub skip_existing: bool,
     pub confirm_quit: bool,
+    pub focus: FocusZone,
 }
 
 impl Default for UiState {
@@ -65,12 +74,14 @@ impl Default for UiState {
             import_path: String::from("./data/crawled"),
             skip_existing: true,
             confirm_quit: false,
+            focus: FocusZone::TabBar,
         }
     }
 }
 
 impl UiState {
     pub fn next_tab(&mut self) {
+        self.focus = FocusZone::TabBar;
         self.active_tab = match self.active_tab {
             UiTab::Documents => UiTab::Crawl,
             UiTab::Crawl => UiTab::Jobs,
@@ -80,12 +91,55 @@ impl UiState {
     }
 
     pub fn previous_tab(&mut self) {
+        self.focus = FocusZone::TabBar;
         self.active_tab = match self.active_tab {
             UiTab::Documents => UiTab::Config,
             UiTab::Crawl => UiTab::Documents,
             UiTab::Jobs => UiTab::Crawl,
             UiTab::Config => UiTab::Jobs,
         };
+    }
+
+    pub fn focusable_zones(&self) -> Vec<FocusZone> {
+        match self.active_tab {
+            UiTab::Crawl if self.source_editor.is_some() => {
+                vec![FocusZone::TabBar, FocusZone::Editor]
+            }
+            UiTab::Crawl => {
+                vec![FocusZone::TabBar, FocusZone::SourceList, FocusZone::DetailPane]
+            }
+            _ => vec![FocusZone::TabBar],
+        }
+    }
+
+    pub fn next_focus(&mut self) {
+        let zones = self.focusable_zones();
+        if let Some(pos) = zones.iter().position(|z| *z == self.focus) {
+            self.focus = zones[(pos + 1) % zones.len()];
+        }
+    }
+
+    pub fn prev_focus(&mut self) {
+        let zones = self.focusable_zones();
+        if let Some(pos) = zones.iter().position(|z| *z == self.focus) {
+            self.focus = zones[(pos + zones.len() - 1) % zones.len()];
+        }
+    }
+
+    pub fn move_source_up(&mut self) {
+        if let Some(idx) = self.selected_source_index {
+            if idx > 0 {
+                self.selected_source_index = Some(idx - 1);
+            }
+        }
+    }
+
+    pub fn move_source_down(&mut self) {
+        if let Some(idx) = self.selected_source_index {
+            if idx + 1 < self.sources.len() {
+                self.selected_source_index = Some(idx + 1);
+            }
+        }
     }
 
     pub fn add_job(
@@ -262,5 +316,92 @@ mod tests {
         let mut state = UiState::default();
         state.dirty_sources = true;
         assert!(state.needs_quit_confirmation());
+    }
+
+    #[test]
+    fn test_focusable_zones_non_crawl() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Documents;
+        assert_eq!(state.focusable_zones(), vec![FocusZone::TabBar]);
+    }
+
+    #[test]
+    fn test_focusable_zones_crawl() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Crawl;
+        assert_eq!(
+            state.focusable_zones(),
+            vec![FocusZone::TabBar, FocusZone::SourceList, FocusZone::DetailPane]
+        );
+    }
+
+    #[test]
+    fn test_focusable_zones_crawl_with_editor() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Crawl;
+        state.open_new_source_editor();
+        assert_eq!(
+            state.focusable_zones(),
+            vec![FocusZone::TabBar, FocusZone::Editor]
+        );
+    }
+
+    #[test]
+    fn test_next_focus_wraps() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Crawl;
+        state.focus = FocusZone::TabBar;
+        state.next_focus();
+        assert_eq!(state.focus, FocusZone::SourceList);
+        state.next_focus();
+        assert_eq!(state.focus, FocusZone::DetailPane);
+        state.next_focus();
+        assert_eq!(state.focus, FocusZone::TabBar);
+    }
+
+    #[test]
+    fn test_prev_focus_wraps() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Crawl;
+        state.focus = FocusZone::TabBar;
+        state.prev_focus();
+        assert_eq!(state.focus, FocusZone::DetailPane);
+    }
+
+    #[test]
+    fn test_next_tab_resets_focus() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Crawl;
+        state.focus = FocusZone::SourceList;
+        state.next_tab();
+        assert_eq!(state.focus, FocusZone::TabBar);
+    }
+
+    #[test]
+    fn test_move_source_down() {
+        let mut state = UiState::default();
+        state.set_sources(vec![
+            crate::model::config::Source::new("A", "https://a.example"),
+            crate::model::config::Source::new("B", "https://b.example"),
+        ]);
+        assert_eq!(state.selected_source_index, Some(0));
+        state.move_source_down();
+        assert_eq!(state.selected_source_index, Some(1));
+        state.move_source_down();
+        assert_eq!(state.selected_source_index, Some(1)); // stays at end
+    }
+
+    #[test]
+    fn test_move_source_up() {
+        let mut state = UiState::default();
+        state.set_sources(vec![
+            crate::model::config::Source::new("A", "https://a.example"),
+            crate::model::config::Source::new("B", "https://b.example"),
+        ]);
+        state.selected_source_index = Some(1);
+        state.move_source_up();
+        assert_eq!(state.selected_source_index, Some(0));
+        state.move_source_up();
+        assert_eq!(state.selected_source_index, Some(0)); // stays at start
     }
 }
