@@ -222,8 +222,6 @@ pub enum DebugCommands {
 
 #[derive(Subcommand)]
 pub enum ConfigCommands {
-    /// 初始化默认配置文件
-    Init,
     /// 显示当前配置
     Show,
 }
