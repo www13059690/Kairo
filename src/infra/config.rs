@@ -12,9 +12,17 @@ pub fn config_dir() -> PathBuf {
 
 /// Returns the default data directory for this application (history, etc.).
 pub fn data_dir() -> PathBuf {
-    ProjectDirs::from("", "", "qdrant-cli")
-        .map(|d| d.data_dir().to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."))
+    #[cfg(test)]
+    {
+        std::env::temp_dir().join("p_rag_test_data")
+    }
+
+    #[cfg(not(test))]
+    {
+        ProjectDirs::from("", "", "qdrant-cli")
+            .map(|d| d.data_dir().to_path_buf())
+            .unwrap_or_else(|| PathBuf::from("."))
+    }
 }
 
 /// Returns the default config file path.
