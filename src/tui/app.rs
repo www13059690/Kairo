@@ -114,16 +114,14 @@ impl UiState {
 
     pub fn next_focus(&mut self) {
         let zones = self.focusable_zones();
-        if let Some(pos) = zones.iter().position(|z| *z == self.focus) {
-            self.focus = zones[(pos + 1) % zones.len()];
-        }
+        let pos = zones.iter().position(|z| *z == self.focus).unwrap_or(0);
+        self.focus = zones[(pos + 1) % zones.len()];
     }
 
     pub fn prev_focus(&mut self) {
         let zones = self.focusable_zones();
-        if let Some(pos) = zones.iter().position(|z| *z == self.focus) {
-            self.focus = zones[(pos + zones.len() - 1) % zones.len()];
-        }
+        let pos = zones.iter().position(|z| *z == self.focus).unwrap_or(0);
+        self.focus = zones[(pos + zones.len() - 1) % zones.len()];
     }
 
     pub fn move_source_up(&mut self) {
@@ -403,5 +401,52 @@ mod tests {
         assert_eq!(state.selected_source_index, Some(0));
         state.move_source_up();
         assert_eq!(state.selected_source_index, Some(0)); // stays at start
+    }
+
+    #[test]
+    fn test_previous_tab_resets_focus() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Crawl;
+        state.focus = FocusZone::SourceList;
+        state.previous_tab();
+        assert_eq!(state.focus, FocusZone::TabBar);
+    }
+
+    #[test]
+    fn test_move_source_down_no_selection() {
+        let mut state = UiState::default();
+        state.selected_source_index = None;
+        state.move_source_down();
+        assert_eq!(state.selected_source_index, None);
+    }
+
+    #[test]
+    fn test_move_source_up_no_selection() {
+        let mut state = UiState::default();
+        state.selected_source_index = None;
+        state.move_source_up();
+        assert_eq!(state.selected_source_index, None);
+    }
+
+    #[test]
+    fn test_focus_stranded_on_editor_close() {
+        let mut state = UiState::default();
+        state.active_tab = UiTab::Crawl;
+        state.open_new_source_editor();
+        state.focus = FocusZone::Editor;
+        // Zones are now [TabBar, Editor], so Editor is valid
+        assert_eq!(state.focusable_zones(), vec![FocusZone::TabBar, FocusZone::Editor]);
+
+        // Close the editor — zones change back to [TabBar, SourceList, DetailPane]
+        state.close_source_editor();
+        assert_eq!(
+            state.focusable_zones(),
+            vec![FocusZone::TabBar, FocusZone::SourceList, FocusZone::DetailPane]
+        );
+
+        // Focus is stranded on Editor, which is no longer in focusable_zones
+        // next_focus() should not get stuck
+        state.next_focus();
+        assert_eq!(state.focus, FocusZone::SourceList); // fell back to index 0 (TabBar), then wrapped to next
     }
 }
