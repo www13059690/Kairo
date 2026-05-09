@@ -1,27 +1,41 @@
 use crate::infra::error::{AppError, Result};
 use crate::model::config::{AppConfig, SourcesConfig};
-use directories::ProjectDirs;
 use std::path::PathBuf;
 
-/// Returns the default config directory for this application.
-pub fn config_dir() -> PathBuf {
-    ProjectDirs::from("", "", "qdrant-cli")
-        .map(|d| d.config_dir().to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."))
+fn home_dir() -> PathBuf {
+    #[cfg(unix)]
+    {
+        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into()))
+    }
+
+    #[cfg(windows)]
+    {
+        std::env::var("USERPROFILE")
+            .or_else(|_| {
+                let drive = std::env::var("HOMEDRIVE")?;
+                let path = std::env::var("HOMEPATH")?;
+                Ok(format!("{drive}{path}"))
+            })
+            .map(PathBuf::from)
+            .unwrap_or_else(|_: std::env::VarError| PathBuf::from("."))
+    }
 }
 
-/// Returns the default data directory for this application (history, etc.).
+/// Returns the default config directory: ~/.kairo/
+pub fn config_dir() -> PathBuf {
+    home_dir().join(".kairo")
+}
+
+/// Returns the default data directory: ~/.kairo/
 pub fn data_dir() -> PathBuf {
     #[cfg(test)]
     {
-        std::env::temp_dir().join("p_rag_test_data")
+        std::env::temp_dir().join("kairo_test_data")
     }
 
     #[cfg(not(test))]
     {
-        ProjectDirs::from("", "", "qdrant-cli")
-            .map(|d| d.data_dir().to_path_buf())
-            .unwrap_or_else(|| PathBuf::from("."))
+        home_dir().join(".kairo")
     }
 }
 
@@ -91,8 +105,6 @@ mod tests {
     use crate::model::config::*;
     use std::io::Write;
 
-    // --- Default values tests ---
-
     #[test]
     fn test_appconfig_default() {
         let config = AppConfig::default();
@@ -160,7 +172,6 @@ mod tests {
         let cfg = RagConfig::default();
         assert_eq!(cfg.top_k, 5);
         assert!(!cfg.system_prompt.is_empty());
-        // Verify it's in Chinese as expected
         assert!(cfg.system_prompt.contains("问答助手"));
     }
 
@@ -178,8 +189,6 @@ mod tests {
         assert_eq!(cfg.delay_ms, 1000);
         assert_eq!(cfg.user_agent, "P_RAG/0.1.0");
     }
-
-    // --- Serialization/Deserialization round-trip tests ---
 
     #[test]
     fn test_appconfig_toml_roundtrip() {
@@ -272,7 +281,6 @@ mod tests {
 
     #[test]
     fn test_parse_partial_toml() {
-        // TOML with only some fields — the rest should use defaults
         let toml_str = r#"
 [qdrant]
 url = "http://custom:9999"
@@ -283,11 +291,11 @@ chunk_size = 2000
         let config: AppConfig = toml::from_str(toml_str).unwrap();
         assert_eq!(config.qdrant.url, "http://custom:9999");
         assert!(config.qdrant.api_key.is_none());
-        assert_eq!(config.embedding.provider, "openai"); // default
+        assert_eq!(config.embedding.provider, "openai");
         assert_eq!(config.parser.chunk_size, 2000);
-        assert_eq!(config.parser.chunk_overlap, 200); // default
-        assert_eq!(config.rag.top_k, 5); // default
-        assert_eq!(config.crawl.output_dir, "data/crawled"); // default
+        assert_eq!(config.parser.chunk_overlap, 200);
+        assert_eq!(config.rag.top_k, 5);
+        assert_eq!(config.crawl.output_dir, "data/crawled");
     }
 
     #[test]
@@ -297,19 +305,16 @@ chunk_size = 2000
         assert_eq!(config.embedding.provider, "openai");
     }
 
-    // --- Load config tests (file-based) ---
-
     #[test]
     fn test_load_config_nonexistent_file() {
         let config =
             load_config(Some(std::path::Path::new("/nonexistent/path/config.toml"))).unwrap();
-        // Should return defaults
         assert_eq!(config.qdrant.url, "http://localhost:6334");
     }
 
     #[test]
     fn test_load_config_valid_file() {
-        let dir = std::env::temp_dir().join("qdrant_cli_test_load");
+        let dir = std::env::temp_dir().join("kairo_test_load");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
@@ -330,7 +335,6 @@ model = "text-embedding-v2"
         assert_eq!(config.qdrant.url, "http://test:1234");
         assert_eq!(config.embedding.provider, "qwen");
         assert_eq!(config.embedding.model, "text-embedding-v2");
-        // Others should be defaults
         assert_eq!(config.llm.provider, "openai");
 
         let _ = std::fs::remove_dir_all(&dir);
@@ -338,7 +342,7 @@ model = "text-embedding-v2"
 
     #[test]
     fn test_load_config_invalid_toml() {
-        let dir = std::env::temp_dir().join("qdrant_cli_test_invalid");
+        let dir = std::env::temp_dir().join("kairo_test_invalid");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
@@ -355,11 +359,9 @@ model = "text-embedding-v2"
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // --- Save config tests ---
-
     #[test]
     fn test_save_and_load_config_roundtrip() {
-        let dir = std::env::temp_dir().join("qdrant_cli_test_save");
+        let dir = std::env::temp_dir().join("kairo_test_save");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
@@ -382,12 +384,9 @@ model = "text-embedding-v2"
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // --- Default path functions ---
-
     #[test]
     fn test_config_dir_returns_path() {
         let dir = config_dir();
-        // Should be a valid path (not empty)
         assert!(!dir.as_os_str().is_empty());
     }
 
@@ -412,7 +411,7 @@ model = "text-embedding-v2"
 
     #[test]
     fn test_load_sources_config_valid_file() {
-        let dir = std::env::temp_dir().join("qdrant_cli_test_sources");
+        let dir = std::env::temp_dir().join("kairo_test_sources");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("sources.toml");
