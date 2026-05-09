@@ -111,7 +111,15 @@ pub async fn run(
                 }
 
                 match events::UiAction::from_key(key) {
-                    Some(events::UiAction::Quit) => break Ok(()),
+                    Some(events::UiAction::Quit) => {
+                        if state.needs_quit_confirmation() {
+                            state.confirm_quit = true;
+                            state.status = "Unsaved sources. Press q again to quit without saving."
+                                .to_string();
+                        } else {
+                            break Ok(());
+                        }
+                    }
                     Some(events::UiAction::NextTab) => state.next_tab(),
                     Some(events::UiAction::PreviousTab) => state.previous_tab(),
                     Some(events::UiAction::RunSelected) => {
@@ -207,7 +215,10 @@ pub async fn run(
                             state.status = "No collection selected".to_string();
                         }
                     }
-                    Some(events::UiAction::Cancel) => state.close_source_editor(),
+                    Some(events::UiAction::Cancel) => {
+                        state.confirm_quit = false;
+                        state.close_source_editor();
+                    }
                     Some(action) => state.status = format!("{action:?} pending"),
                     None => {}
                 }

@@ -45,6 +45,7 @@ pub struct UiState {
     pub selected_collection_index: Option<usize>,
     pub import_path: String,
     pub skip_existing: bool,
+    pub confirm_quit: bool,
 }
 
 impl Default for UiState {
@@ -63,6 +64,7 @@ impl Default for UiState {
             selected_collection_index: None,
             import_path: String::from("./data/crawled"),
             skip_existing: true,
+            confirm_quit: false,
         }
     }
 }
@@ -182,6 +184,10 @@ impl UiState {
             .and_then(|idx| self.collections.get(idx))
             .map(String::as_str)
     }
+
+    pub fn needs_quit_confirmation(&self) -> bool {
+        self.dirty_sources && !self.confirm_quit
+    }
 }
 
 #[cfg(test)]
@@ -249,5 +255,12 @@ mod tests {
         let mut state = UiState::default();
         state.set_collections(vec!["default".to_string(), "private".to_string()]);
         assert_eq!(state.selected_collection(), Some("default"));
+    }
+
+    #[test]
+    fn test_quit_requires_confirmation_when_dirty() {
+        let mut state = UiState::default();
+        state.dirty_sources = true;
+        assert!(state.needs_quit_confirmation());
     }
 }
