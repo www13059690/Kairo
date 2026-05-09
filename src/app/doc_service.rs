@@ -25,6 +25,54 @@ pub async fn embed_chunks(
     provider.embed(texts).await
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportSummary {
+    pub chunks: usize,
+    pub skipped: usize,
+    pub failed: usize,
+    pub errors: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentSummary {
+    pub doc_id: String,
+    pub file_name: String,
+    pub source_path: String,
+    pub doc_type: String,
+    pub chunks: usize,
+}
+
+pub fn document_summaries_from_points(
+    points: Vec<crate::store::vector::PointDetail>,
+) -> Vec<DocumentSummary> {
+    use std::collections::BTreeMap;
+
+    let mut grouped: BTreeMap<String, DocumentSummary> = BTreeMap::new();
+    for point in points {
+        let doc_id = point.payload.get("doc_id").cloned().unwrap_or_default();
+        if doc_id.is_empty() {
+            continue;
+        }
+
+        let entry = grouped
+            .entry(doc_id.clone())
+            .or_insert_with(|| DocumentSummary {
+                doc_id,
+                file_name: point.payload.get("file_name").cloned().unwrap_or_default(),
+                source_path: point
+                    .payload
+                    .get("source_path")
+                    .cloned()
+                    .unwrap_or_default(),
+                doc_type: point.payload.get("doc_type").cloned().unwrap_or_default(),
+                chunks: 0,
+            });
+        entry.chunks += 1;
+    }
+
+    grouped.into_values().collect()
+}
+
 /// Business logic for document import.
 pub struct DocService {
     client: StoreClient,
@@ -41,8 +89,7 @@ impl DocService {
         parser_config: ParserConfig,
     ) -> Result<Self> {
         let client = StoreClient::new(qdrant_config)?;
-        let embedding_provider =
-            crate::provider::embedding::create_provider(embedding_config)?;
+        let embedding_provider = crate::provider::embedding::create_provider(embedding_config)?;
 
         let vision_provider = match crate::provider::vision::create_provider(vision_config) {
             Ok(p) => Some(p),
@@ -82,6 +129,51 @@ impl DocService {
             total_chunks, collection
         );
         Ok(total_chunks)
+    }
+
+    pub async fn add_with_summary(
+        &self,
+        collection: &str,
+        path: &Path,
+        skip_existing: bool,
+    ) -> Result<ImportSummary> {
+        let _ = skip_existing;
+        let chunks = self.add(collection, path).await?;
+        Ok(ImportSummary {
+            chunks,
+            skipped: 0,
+            failed: 0,
+            errors: Vec::new(),
+        })
+    }
+
+    pub async fn list_documents(
+        &self,
+        collection: &str,
+        limit: u64,
+    ) -> Result<Vec<DocumentSummary>> {
+        let ops = VectorOps::new(&self.client);
+        let mut all_points = Vec::new();
+        let mut cursor = None;
+        let page_limit = limit.max(1);
+
+        loop {
+            let result = ops
+                .list_points(collection, cursor, page_limit, false)
+                .await?;
+            all_points.extend(result.points);
+            match result.next_cursor {
+                Some(next) => cursor = Some(next),
+                None => break,
+            }
+        }
+
+        Ok(document_summaries_from_points(all_points))
+    }
+
+    pub async fn remove_document(&self, collection: &str, doc_id: &str) -> Result<usize> {
+        let ops = VectorOps::new(&self.client);
+        ops.delete_by_doc_id(collection, doc_id).await
     }
 
     async fn process_file(&self, collection: &str, path: &Path) -> Result<usize> {
@@ -134,5 +226,42 @@ impl DocService {
             .await?;
 
         Ok(num_chunks)
+    }
+}
+
+#[cfg(test)]
+mod document_summary_tests {
+    use super::*;
+    use crate::store::vector::PointDetail;
+    use std::collections::HashMap;
+
+    fn point(doc_id: &str, file_name: &str, source_path: &str, chunk_index: &str) -> PointDetail {
+        let mut payload = HashMap::new();
+        payload.insert("doc_id".to_string(), doc_id.to_string());
+        payload.insert("file_name".to_string(), file_name.to_string());
+        payload.insert("source_path".to_string(), source_path.to_string());
+        payload.insert("chunk_index".to_string(), chunk_index.to_string());
+        PointDetail {
+            id: format!("point-{doc_id}-{chunk_index}"),
+            payload,
+            vector: None,
+        }
+    }
+
+    #[test]
+    fn test_document_summaries_group_points_by_doc_id() {
+        let points = vec![
+            point("doc-1", "a.md", "/tmp/a.md", "0"),
+            point("doc-1", "a.md", "/tmp/a.md", "1"),
+            point("doc-2", "b.md", "/tmp/b.md", "0"),
+        ];
+
+        let docs = document_summaries_from_points(points);
+
+        assert_eq!(docs.len(), 2);
+        assert_eq!(docs[0].doc_id, "doc-1");
+        assert_eq!(docs[0].chunks, 2);
+        assert_eq!(docs[1].doc_id, "doc-2");
+        assert_eq!(docs[1].chunks, 1);
     }
 }
