@@ -1,6 +1,9 @@
+use crate::app::doc_service::{DocService, DocumentSummary, ImportSummary};
 use crate::infra::config::default_sources_path;
 use crate::infra::error::{AppError, Result};
-use crate::model::config::{AppConfig, Source, SourcesConfig};
+use crate::model::config::{AppConfig, AuthConfig, Source, SourcesConfig};
+#[cfg(feature = "crawl-support")]
+use crate::model::config::{CrawlConfig, FetcherKind};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -49,6 +52,121 @@ pub fn save_sources_file(path: &Path, sources: &[Source]) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, Clone)]
+pub struct CrawlRunResult {
+    pub success: usize,
+    pub failed: usize,
+    pub errors: Vec<String>,
+}
+
+pub fn validate_source_for_save(source: &Source) -> Result<()> {
+    if source.name.trim().is_empty() {
+        return Err(AppError::Config("source name 不能为空".to_string()));
+    }
+    if source.url.trim().is_empty() {
+        return Err(AppError::Config("source url 不能为空".to_string()));
+    }
+    if !source.url.starts_with("http://") && !source.url.starts_with("https://") {
+        return Err(AppError::Config(format!(
+            "source url 必须是 HTTP(S): {}",
+            source.url
+        )));
+    }
+
+    match &source.auth {
+        AuthConfig::None => {}
+        AuthConfig::Cookie { env } => {
+            if env.trim().is_empty() {
+                return Err(AppError::Config("cookie auth 需要 env".to_string()));
+            }
+        }
+        AuthConfig::Headers { headers } => {
+            if headers.is_empty() {
+                return Err(AppError::Config(
+                    "headers auth 至少需要一个 header".to_string(),
+                ));
+            }
+            for (name, value) in headers {
+                if name.trim().is_empty() || value.trim().is_empty() {
+                    return Err(AppError::Config(
+                        "headers auth 的 key/value 不能为空".to_string(),
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+pub async fn import_documents_for_ui(
+    config: &AppConfig,
+    collection: &str,
+    path: &Path,
+    skip_existing: bool,
+) -> Result<ImportSummary> {
+    let service = DocService::new(
+        &config.qdrant,
+        &config.embedding,
+        &config.vision,
+        config.parser.clone(),
+    )?;
+    service
+        .add_with_summary(collection, path, skip_existing)
+        .await
+}
+
+pub async fn list_documents_for_ui(
+    config: &AppConfig,
+    collection: &str,
+) -> Result<Vec<DocumentSummary>> {
+    let service = DocService::new(
+        &config.qdrant,
+        &config.embedding,
+        &config.vision,
+        config.parser.clone(),
+    )?;
+    service.list_documents(collection, 100).await
+}
+
+pub async fn remove_document_for_ui(
+    config: &AppConfig,
+    collection: &str,
+    doc_id: &str,
+) -> Result<usize> {
+    let service = DocService::new(
+        &config.qdrant,
+        &config.embedding,
+        &config.vision,
+        config.parser.clone(),
+    )?;
+    service.remove_document(collection, doc_id).await
+}
+
+#[cfg(feature = "crawl-support")]
+pub async fn run_crawl_for_ui(
+    crawl_config: CrawlConfig,
+    sources: &[Source],
+) -> Result<CrawlRunResult> {
+    for source in sources {
+        validate_source_for_save(source)?;
+        if source.fetcher != FetcherKind::Http {
+            return Err(AppError::Config(format!(
+                "fetcher {:?} 已预留但尚未实现",
+                source.fetcher
+            )));
+        }
+    }
+
+    let service = crate::app::crawl_service::CrawlService::new(crawl_config)?;
+    let report = service.crawl_all(sources).await;
+    Ok(CrawlRunResult {
+        success: report.success,
+        failed: report.failed,
+        errors: report.errors,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,5 +207,33 @@ mod tests {
         assert_eq!(loaded.sources[0].name, "Rust Blog");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_validate_source_rejects_empty_name() {
+        let source = Source::new("", "https://example.com");
+        let err = validate_source_for_save(&source).unwrap_err();
+        assert!(err.to_string().contains("name"));
+    }
+
+    #[test]
+    fn test_validate_source_rejects_empty_url() {
+        let source = Source::new("Example", "");
+        let err = validate_source_for_save(&source).unwrap_err();
+        assert!(err.to_string().contains("url"));
+    }
+
+    #[test]
+    fn test_validate_source_rejects_cookie_without_env() {
+        let mut source = Source::new("Example", "https://example.com");
+        source.auth = crate::model::config::AuthConfig::Cookie { env: String::new() };
+        let err = validate_source_for_save(&source).unwrap_err();
+        assert!(err.to_string().contains("cookie"));
+    }
+
+    #[test]
+    fn test_validate_source_accepts_minimal_source() {
+        let source = Source::new("Example", "https://example.com");
+        validate_source_for_save(&source).unwrap();
     }
 }
