@@ -1,6 +1,8 @@
 use crate::app::doc_service::{DocService, DocumentSummary, ImportSummary};
 use crate::infra::config::default_sources_path;
 use crate::infra::error::{AppError, Result};
+#[cfg(not(feature = "crawl-support"))]
+use crate::model::config::CrawlConfig;
 use crate::model::config::{AppConfig, AuthConfig, Source, SourcesConfig};
 #[cfg(feature = "crawl-support")]
 use crate::model::config::{CrawlConfig, FetcherKind};
@@ -165,6 +167,16 @@ pub async fn run_crawl_for_ui(
         failed: report.failed,
         errors: report.errors,
     })
+}
+
+#[cfg(not(feature = "crawl-support"))]
+pub async fn run_crawl_for_ui(
+    _crawl_config: CrawlConfig,
+    _sources: &[Source],
+) -> Result<CrawlRunResult> {
+    Err(AppError::Config(
+        "crawl 功能未启用，请使用 crawl-support feature 编译".to_string(),
+    ))
 }
 
 #[cfg(test)]

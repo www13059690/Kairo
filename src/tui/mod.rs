@@ -5,7 +5,7 @@ pub mod screens;
 use crate::cli::args::UiArgs;
 use crate::infra::error::Result;
 use crate::model::config::AppConfig;
-use app::{UiState, UiTab};
+use app::{UiJobKind, UiJobStatus, UiState, UiTab};
 use crossterm::{
     event::{self, Event},
     execute,
@@ -46,9 +46,9 @@ fn render(frame: &mut Frame<'_>, state: &UiState) {
 }
 
 pub async fn run(
-    _args: UiArgs,
-    _config: &AppConfig,
-    _config_path: Option<&std::path::Path>,
+    args: UiArgs,
+    config: &AppConfig,
+    config_path: Option<&std::path::Path>,
 ) -> Result<()> {
     enable_raw_mode()?;
     let mut stdout = io::stdout();
@@ -56,6 +56,13 @@ pub async fn run(
     let backend = CrosstermBackend::new(stdout);
     let mut terminal = Terminal::new(backend)?;
     let mut state = UiState::default();
+    let ctx =
+        crate::app::ui_facade::UiContext::from_config(config, config_path, args.sources.clone());
+    state.sources_path = Some(ctx.sources_path.clone());
+    match crate::app::ui_facade::load_sources_file(&ctx.sources_path) {
+        Ok(sources) => state.set_sources(sources.sources),
+        Err(e) => state.status = e.to_string(),
+    }
 
     let result = loop {
         terminal.draw(|frame| render(frame, &state))?;
@@ -65,6 +72,42 @@ pub async fn run(
                     Some(events::UiAction::Quit) => break Ok(()),
                     Some(events::UiAction::NextTab) => state.next_tab(),
                     Some(events::UiAction::PreviousTab) => state.previous_tab(),
+                    Some(events::UiAction::RunSelected) => {
+                        if let Some(source) = state.selected_source().cloned() {
+                            let result = crate::app::ui_facade::run_crawl_for_ui(
+                                config.crawl.clone(),
+                                &[source.clone()],
+                            )
+                            .await;
+                            match result {
+                                Ok(report) => {
+                                    state.add_job(
+                                        UiJobKind::Crawl,
+                                        source.name,
+                                        if report.failed == 0 {
+                                            UiJobStatus::Ok
+                                        } else {
+                                            UiJobStatus::Failed
+                                        },
+                                        format!(
+                                            "{} success, {} failed",
+                                            report.success, report.failed
+                                        ),
+                                    );
+                                }
+                                Err(e) => {
+                                    state.add_job(
+                                        UiJobKind::Crawl,
+                                        source.name,
+                                        UiJobStatus::Failed,
+                                        e.to_string(),
+                                    );
+                                }
+                            }
+                        } else {
+                            state.status = "No source selected".to_string();
+                        }
+                    }
                     Some(action) => state.status = format!("{action:?} pending"),
                     None => {}
                 }

@@ -37,6 +37,9 @@ pub struct UiState {
     next_job_id: usize,
     pub status: String,
     pub dirty_sources: bool,
+    pub sources: Vec<crate::model::config::Source>,
+    pub selected_source_index: Option<usize>,
+    pub sources_path: Option<std::path::PathBuf>,
 }
 
 impl Default for UiState {
@@ -47,6 +50,9 @@ impl Default for UiState {
             next_job_id: 1,
             status: String::new(),
             dirty_sources: false,
+            sources: Vec::new(),
+            selected_source_index: None,
+            sources_path: None,
         }
     }
 }
@@ -88,6 +94,25 @@ impl UiState {
         });
         id
     }
+
+    pub fn set_sources(&mut self, sources: Vec<crate::model::config::Source>) {
+        self.sources = sources;
+        self.selected_source_index = if self.sources.is_empty() {
+            None
+        } else {
+            Some(0)
+        };
+    }
+
+    pub fn selected_source(&self) -> Option<&crate::model::config::Source> {
+        self.selected_source_index
+            .and_then(|idx| self.sources.get(idx))
+    }
+
+    pub fn selected_source_mut(&mut self) -> Option<&mut crate::model::config::Source> {
+        self.selected_source_index
+            .and_then(|idx| self.sources.get_mut(idx))
+    }
 }
 
 #[cfg(test)]
@@ -114,5 +139,17 @@ mod tests {
         assert_eq!(first, 1);
         assert_eq!(second, 2);
         assert_eq!(state.jobs.len(), 2);
+    }
+
+    #[test]
+    fn test_load_sources_sets_selection_to_first_source() {
+        let mut state = UiState::default();
+        state.set_sources(vec![
+            crate::model::config::Source::new("A", "https://a.example"),
+            crate::model::config::Source::new("B", "https://b.example"),
+        ]);
+
+        assert_eq!(state.selected_source_index, Some(0));
+        assert_eq!(state.selected_source().unwrap().name, "A");
     }
 }
