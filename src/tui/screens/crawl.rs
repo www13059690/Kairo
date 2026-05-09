@@ -74,57 +74,60 @@ pub fn render_crawl(frame: &mut Frame<'_>, area: Rect, state: &UiState) {
         chunks[0],
     );
     if let Some(editor) = &state.source_editor {
-        let content = format!(
-            "{name_prefix}name: {}\n{url_prefix}url: {}\n{cookie_prefix}cookie env: {}\n{selector_prefix}selector: {}\n{xpath_prefix}xpath: {}\n{include_prefix}include_tags: {}\n{exclude_prefix}exclude_tags: {}\nauth: {:?}\nEnter=apply  Tab=next field  Esc=cancel",
-            editor.name,
-            editor.url,
-            editor.cookie_env,
-            editor.selector,
-            editor.xpath,
-            editor.include_tags,
-            editor.exclude_tags,
-            editor.auth_kind,
-            name_prefix = if editor.active_field == EditorField::Name {
-                "> "
+        let editor_focus = state.focus == FocusZone::Editor;
+        let field_style = |is_active: bool| {
+            if is_active && editor_focus {
+                Style::new().bg(Color::Cyan).fg(Color::Black).add_modifier(Modifier::BOLD)
+            } else if is_active {
+                Style::new().bg(Color::DarkGray).fg(Color::White)
             } else {
-                "  "
-            },
-            url_prefix = if editor.active_field == EditorField::Url {
-                "> "
-            } else {
-                "  "
-            },
-            cookie_prefix = if editor.active_field == EditorField::CookieEnv {
-                "> "
-            } else {
-                "  "
-            },
-            selector_prefix = if editor.active_field == EditorField::Selector {
-                "> "
-            } else {
-                "  "
-            },
-            xpath_prefix = if editor.active_field == EditorField::XPath {
-                "> "
-            } else {
-                "  "
-            },
-            include_prefix = if editor.active_field == EditorField::IncludeTags {
-                "> "
-            } else {
-                "  "
-            },
-            exclude_prefix = if editor.active_field == EditorField::ExcludeTags {
-                "> "
-            } else {
-                "  "
-            },
-        );
+                Style::new().fg(Color::Gray)
+            }
+        };
+        let fields = [
+            ("name", &editor.name, EditorField::Name),
+            ("url", &editor.url, EditorField::Url),
+            ("cookie env", &editor.cookie_env, EditorField::CookieEnv),
+            ("selector", &editor.selector, EditorField::Selector),
+            ("xpath", &editor.xpath, EditorField::XPath),
+            ("include_tags", &editor.include_tags, EditorField::IncludeTags),
+            ("exclude_tags", &editor.exclude_tags, EditorField::ExcludeTags),
+        ];
+        let lines: Vec<Line> = fields
+            .iter()
+            .map(|(label, value, field)| {
+                let is_active = editor.active_field == *field;
+                Line::from(Span::styled(
+                    format!("{label}: {value}"),
+                    field_style(is_active),
+                ))
+            })
+            .chain(std::iter::once(Line::from(Span::styled(
+                format!("auth: {:?}", editor.auth_kind),
+                Style::new().fg(Color::Gray),
+            ))))
+            .chain(std::iter::once(Line::from(Span::styled(
+                "Enter=apply  Up/Down=field  Esc=cancel",
+                Style::new().fg(Color::DarkGray),
+            ))))
+            .collect();
+        let border_style = if editor_focus {
+            Style::new().fg(Color::Cyan)
+        } else {
+            Style::default()
+        };
+        let border_type = if editor_focus {
+            BorderType::Thick
+        } else {
+            BorderType::Plain
+        };
         frame.render_widget(
-            Paragraph::new(content).block(
+            Paragraph::new(lines).block(
                 Block::default()
                     .title("Source Editor")
-                    .borders(Borders::ALL),
+                    .borders(Borders::ALL)
+                    .border_type(border_type)
+                    .border_style(border_style),
             ),
             chunks[1],
         );
