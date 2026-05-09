@@ -12,6 +12,10 @@ pub enum UiAction {
     Edit,
     Delete,
     Save,
+    NextFocus,
+    PrevFocus,
+    MoveUp,
+    MoveDown,
     Cancel,
     EditorNextField,
     EditorPreviousField,
@@ -38,6 +42,10 @@ impl UiAction {
             KeyCode::Char('e') => Some(Self::Edit),
             KeyCode::Char('d') => Some(Self::Delete),
             KeyCode::Char('s') => Some(Self::Save),
+            KeyCode::Tab => Some(Self::NextFocus),
+            KeyCode::BackTab => Some(Self::PrevFocus),
+            KeyCode::Up => Some(Self::MoveUp),
+            KeyCode::Down => Some(Self::MoveDown),
             KeyCode::Esc => Some(Self::Cancel),
             _ => None,
         }
@@ -49,6 +57,8 @@ impl UiAction {
         }
 
         match event.code {
+            KeyCode::Up => Some(Self::EditorPreviousField),
+            KeyCode::Down => Some(Self::EditorNextField),
             KeyCode::Esc => Some(Self::Cancel),
             KeyCode::Tab => Some(Self::EditorNextField),
             KeyCode::BackTab => Some(Self::EditorPreviousField),
@@ -92,5 +102,47 @@ mod tests {
             KeyEventKind::Release,
         );
         assert_eq!(UiAction::from_editor_key(event), None);
+    }
+
+    #[test]
+    fn test_map_tab_to_next_focus() {
+        let event = KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE);
+        assert_eq!(UiAction::from_key(event), Some(UiAction::NextFocus));
+    }
+
+    #[test]
+    fn test_map_backtab_to_prev_focus() {
+        let event = KeyEvent::new(KeyCode::BackTab, KeyModifiers::NONE);
+        assert_eq!(UiAction::from_key(event), Some(UiAction::PrevFocus));
+    }
+
+    #[test]
+    fn test_map_up_to_move_up() {
+        let event = KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
+        assert_eq!(UiAction::from_key(event), Some(UiAction::MoveUp));
+    }
+
+    #[test]
+    fn test_map_down_to_move_down() {
+        let event = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(UiAction::from_key(event), Some(UiAction::MoveDown));
+    }
+
+    #[test]
+    fn test_editor_up_maps_to_previous_field() {
+        let event = KeyEvent::new(KeyCode::Up, KeyModifiers::NONE);
+        assert_eq!(
+            UiAction::from_editor_key(event),
+            Some(UiAction::EditorPreviousField)
+        );
+    }
+
+    #[test]
+    fn test_editor_down_maps_to_next_field() {
+        let event = KeyEvent::new(KeyCode::Down, KeyModifiers::NONE);
+        assert_eq!(
+            UiAction::from_editor_key(event),
+            Some(UiAction::EditorNextField)
+        );
     }
 }
