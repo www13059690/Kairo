@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn test_resolve_sources_filters_by_name() {
-        let dir = std::env::temp_dir().join("qdrant_cli_test_crawl_sources");
+        let dir = std::env::temp_dir().join("kairo_test_crawl_sources");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let sources_path = dir.join("sources.toml");

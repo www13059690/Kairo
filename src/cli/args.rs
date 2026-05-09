@@ -2,7 +2,7 @@ use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "qdrant-cli")]
+#[command(name = "kairo")]
 #[command(about = "个人 RAG CLI 工具 — 基于 Qdrant 的文档问答系统")]
 #[command(version)]
 pub struct Cli {
@@ -284,7 +284,7 @@ mod ui_tests {
 
     #[test]
     fn test_parse_ui_command_defaults() {
-        let cli = Cli::parse_from(["qdrant-cli", "ui"]);
+        let cli = Cli::parse_from(["kairo", "ui"]);
         match cli.command {
             Commands::Ui(args) => {
                 assert!(args.sources.is_none());
@@ -295,7 +295,7 @@ mod ui_tests {
 
     #[test]
     fn test_parse_ui_command_sources_path() {
-        let cli = Cli::parse_from(["qdrant-cli", "ui", "--sources", "custom-sources.toml"]);
+        let cli = Cli::parse_from(["kairo", "ui", "--sources", "custom-sources.toml"]);
         match cli.command {
             Commands::Ui(args) => {
                 assert_eq!(
