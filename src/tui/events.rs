@@ -42,6 +42,7 @@ impl UiAction {
             KeyCode::Char('e') => Some(Self::Edit),
             KeyCode::Char('d') => Some(Self::Delete),
             KeyCode::Char('s') => Some(Self::Save),
+            KeyCode::Enter => Some(Self::Edit),
             KeyCode::Tab => Some(Self::NextFocus),
             KeyCode::BackTab => Some(Self::PrevFocus),
             KeyCode::Up => Some(Self::MoveUp),

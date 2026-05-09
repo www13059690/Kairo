@@ -97,6 +97,7 @@ pub async fn run(
                     match events::UiAction::from_editor_key(key) {
                         Some(events::UiAction::Cancel) => {
                             state.close_source_editor();
+                            state.focus = FocusZone::SourceList;
                         }
                         Some(events::UiAction::EditorNextField) => {
                             state.source_editor.as_mut().unwrap().next_field();
@@ -143,6 +144,16 @@ pub async fn run(
                     }
                     Some(events::UiAction::NextTab) => state.next_tab(),
                     Some(events::UiAction::PreviousTab) => state.previous_tab(),
+                    Some(events::UiAction::NextFocus) => state.next_focus(),
+                    Some(events::UiAction::PrevFocus) => state.prev_focus(),
+                    Some(events::UiAction::MoveUp) => match state.focus {
+                        FocusZone::SourceList => state.move_source_up(),
+                        _ => {}
+                    },
+                    Some(events::UiAction::MoveDown) => match state.focus {
+                        FocusZone::SourceList => state.move_source_down(),
+                        _ => {}
+                    },
                     Some(events::UiAction::RunSelected) => {
                         if let Some(source) = state.selected_source().cloned() {
                             let result = crate::app::ui_facade::run_crawl_for_ui(
@@ -182,8 +193,14 @@ pub async fn run(
                     Some(events::UiAction::NewSource) => {
                         state.selected_source_index = None;
                         state.open_new_source_editor();
+                        state.focus = FocusZone::Editor;
                     }
-                    Some(events::UiAction::Edit) => state.open_selected_source_editor(),
+                    Some(events::UiAction::Edit) => {
+                        state.open_selected_source_editor();
+                        if state.source_editor.is_some() {
+                            state.focus = FocusZone::Editor;
+                        }
+                    }
                     Some(events::UiAction::Delete) => {
                         if let Some(source) = state.delete_selected_source() {
                             state.status = format!("Deleted source {}", source.name);
@@ -238,7 +255,10 @@ pub async fn run(
                     }
                     Some(events::UiAction::Cancel) => {
                         state.confirm_quit = false;
-                        state.close_source_editor();
+                        if state.source_editor.is_some() {
+                            state.close_source_editor();
+                            state.focus = FocusZone::SourceList;
+                        }
                     }
                     Some(action) => state.status = format!("{action:?} pending"),
                     None => {}
