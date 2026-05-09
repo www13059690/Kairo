@@ -1,5 +1,5 @@
 [package]
-name = "P_RAG"
+name = "kairo"
 version = "0.1.0"
 edition = "2024"
 
@@ -16,7 +16,6 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "1"
 async-trait = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
-directories = "5"
 rustyline = "14"
 walkdir = "2"
 base64 = "0.22"
