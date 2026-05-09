@@ -68,6 +68,44 @@ pub async fn run(
         terminal.draw(|frame| render(frame, &state))?;
         if event::poll(Duration::from_millis(200))? {
             if let Event::Key(key) = event::read()? {
+                if state.source_editor.is_some() {
+                    match events::UiAction::from_editor_key(key) {
+                        Some(events::UiAction::Cancel) => {
+                            state.close_source_editor();
+                        }
+                        Some(events::UiAction::EditorNextField) => {
+                            state.source_editor.as_mut().unwrap().next_field();
+                        }
+                        Some(events::UiAction::EditorPreviousField) => {
+                            state.source_editor.as_mut().unwrap().previous_field();
+                        }
+                        Some(events::UiAction::EditorBackspace) => {
+                            state.source_editor.as_mut().unwrap().handle_backspace();
+                        }
+                        Some(events::UiAction::EditorChar(ch)) => {
+                            state.source_editor.as_mut().unwrap().handle_text_input(ch);
+                        }
+                        Some(events::UiAction::EditorSubmit) => {
+                            let source = state.source_editor.as_ref().unwrap().to_source();
+                            match source {
+                                Ok(source) => {
+                                    if state.selected_source_index.is_some() {
+                                        state.replace_selected_source(source);
+                                    } else {
+                                        state.add_source(source);
+                                    }
+                                    state.close_source_editor();
+                                    state.status =
+                                        "Source updated; press s to save sources.toml".to_string();
+                                }
+                                Err(e) => state.status = e.to_string(),
+                            }
+                        }
+                        _ => {}
+                    }
+                    continue;
+                }
+
                 match events::UiAction::from_key(key) {
                     Some(events::UiAction::Quit) => break Ok(()),
                     Some(events::UiAction::NextTab) => state.next_tab(),
@@ -108,6 +146,30 @@ pub async fn run(
                             state.status = "No source selected".to_string();
                         }
                     }
+                    Some(events::UiAction::NewSource) => {
+                        state.selected_source_index = None;
+                        state.open_new_source_editor();
+                    }
+                    Some(events::UiAction::Edit) => state.open_selected_source_editor(),
+                    Some(events::UiAction::Delete) => {
+                        if let Some(source) = state.delete_selected_source() {
+                            state.status = format!("Deleted source {}", source.name);
+                        }
+                    }
+                    Some(events::UiAction::Save) => {
+                        if let Some(path) = state.sources_path.clone() {
+                            match crate::app::ui_facade::save_sources_file(&path, &state.sources) {
+                                Ok(()) => {
+                                    state.dirty_sources = false;
+                                    state.status = format!("Saved {}", path.display());
+                                }
+                                Err(e) => state.status = e.to_string(),
+                            }
+                        } else {
+                            state.status = "No sources path configured".to_string();
+                        }
+                    }
+                    Some(events::UiAction::Cancel) => state.close_source_editor(),
                     Some(action) => state.status = format!("{action:?} pending"),
                     None => {}
                 }

@@ -10,6 +10,17 @@ pub enum EditorAuthKind {
     Headers,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditorField {
+    Name,
+    Url,
+    CookieEnv,
+    Selector,
+    XPath,
+    IncludeTags,
+    ExcludeTags,
+}
+
 #[derive(Debug, Clone)]
 pub struct SourceEditorState {
     pub name: String,
@@ -24,6 +35,7 @@ pub struct SourceEditorState {
     pub only_main_content: bool,
     pub include_tags: String,
     pub exclude_tags: String,
+    pub active_field: EditorField,
 }
 
 impl SourceEditorState {
@@ -57,6 +69,7 @@ impl SourceEditorState {
             only_main_content: source.only_main_content.unwrap_or(true),
             include_tags: source.include_tags.join(","),
             exclude_tags: source.exclude_tags.join(","),
+            active_field: EditorField::Name,
         }
     }
 
@@ -88,6 +101,50 @@ impl SourceEditorState {
         };
         validate_source_for_save(&source)?;
         Ok(source)
+    }
+
+    pub fn next_field(&mut self) {
+        self.active_field = match self.active_field {
+            EditorField::Name => EditorField::Url,
+            EditorField::Url => EditorField::CookieEnv,
+            EditorField::CookieEnv => EditorField::Selector,
+            EditorField::Selector => EditorField::XPath,
+            EditorField::XPath => EditorField::IncludeTags,
+            EditorField::IncludeTags => EditorField::ExcludeTags,
+            EditorField::ExcludeTags => EditorField::Name,
+        };
+    }
+
+    pub fn previous_field(&mut self) {
+        self.active_field = match self.active_field {
+            EditorField::Name => EditorField::ExcludeTags,
+            EditorField::Url => EditorField::Name,
+            EditorField::CookieEnv => EditorField::Url,
+            EditorField::Selector => EditorField::CookieEnv,
+            EditorField::XPath => EditorField::Selector,
+            EditorField::IncludeTags => EditorField::XPath,
+            EditorField::ExcludeTags => EditorField::IncludeTags,
+        };
+    }
+
+    pub fn handle_text_input(&mut self, ch: char) {
+        self.active_text_field_mut().push(ch);
+    }
+
+    pub fn handle_backspace(&mut self) {
+        self.active_text_field_mut().pop();
+    }
+
+    fn active_text_field_mut(&mut self) -> &mut String {
+        match self.active_field {
+            EditorField::Name => &mut self.name,
+            EditorField::Url => &mut self.url,
+            EditorField::CookieEnv => &mut self.cookie_env,
+            EditorField::Selector => &mut self.selector,
+            EditorField::XPath => &mut self.xpath,
+            EditorField::IncludeTags => &mut self.include_tags,
+            EditorField::ExcludeTags => &mut self.exclude_tags,
+        }
     }
 }
 
@@ -135,5 +192,32 @@ mod tests {
         editor.url = "https://example.com".to_string();
         let err = editor.to_source().unwrap_err();
         assert!(err.to_string().contains("name"));
+    }
+
+    #[test]
+    fn test_editor_updates_active_text_field() {
+        let mut editor = SourceEditorState::new();
+        editor.active_field = EditorField::Name;
+        editor.handle_text_input('A');
+        editor.handle_text_input('B');
+        assert_eq!(editor.name, "AB");
+    }
+
+    #[test]
+    fn test_editor_backspace_updates_active_text_field() {
+        let mut editor = SourceEditorState::new();
+        editor.active_field = EditorField::Url;
+        editor.url = "https://example.co".to_string();
+        editor.handle_backspace();
+        editor.handle_text_input('m');
+        assert_eq!(editor.url, "https://example.cm");
+    }
+
+    #[test]
+    fn test_editor_next_field_moves_focus() {
+        let mut editor = SourceEditorState::new();
+        editor.active_field = EditorField::Name;
+        editor.next_field();
+        assert_eq!(editor.active_field, EditorField::Url);
     }
 }

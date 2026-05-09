@@ -40,6 +40,7 @@ pub struct UiState {
     pub sources: Vec<crate::model::config::Source>,
     pub selected_source_index: Option<usize>,
     pub sources_path: Option<std::path::PathBuf>,
+    pub source_editor: Option<crate::tui::screens::source_editor::SourceEditorState>,
 }
 
 impl Default for UiState {
@@ -53,6 +54,7 @@ impl Default for UiState {
             sources: Vec::new(),
             selected_source_index: None,
             sources_path: None,
+            source_editor: None,
         }
     }
 }
@@ -113,6 +115,50 @@ impl UiState {
         self.selected_source_index
             .and_then(|idx| self.sources.get_mut(idx))
     }
+
+    pub fn add_source(&mut self, source: crate::model::config::Source) {
+        self.sources.push(source);
+        self.selected_source_index = Some(self.sources.len() - 1);
+        self.dirty_sources = true;
+    }
+
+    pub fn replace_selected_source(&mut self, source: crate::model::config::Source) {
+        if let Some(idx) = self.selected_source_index {
+            if let Some(slot) = self.sources.get_mut(idx) {
+                *slot = source;
+                self.dirty_sources = true;
+            }
+        }
+    }
+
+    pub fn delete_selected_source(&mut self) -> Option<crate::model::config::Source> {
+        let idx = self.selected_source_index?;
+        if idx >= self.sources.len() {
+            return None;
+        }
+        let removed = self.sources.remove(idx);
+        self.selected_source_index = if self.sources.is_empty() {
+            None
+        } else {
+            Some(idx.min(self.sources.len() - 1))
+        };
+        self.dirty_sources = true;
+        Some(removed)
+    }
+
+    pub fn open_new_source_editor(&mut self) {
+        self.source_editor = Some(crate::tui::screens::source_editor::SourceEditorState::new());
+    }
+
+    pub fn open_selected_source_editor(&mut self) {
+        self.source_editor = self
+            .selected_source()
+            .map(crate::tui::screens::source_editor::SourceEditorState::from_source);
+    }
+
+    pub fn close_source_editor(&mut self) {
+        self.source_editor = None;
+    }
 }
 
 #[cfg(test)]
@@ -151,5 +197,27 @@ mod tests {
 
         assert_eq!(state.selected_source_index, Some(0));
         assert_eq!(state.selected_source().unwrap().name, "A");
+    }
+
+    #[test]
+    fn test_add_source_marks_dirty() {
+        let mut state = UiState::default();
+        state.add_source(crate::model::config::Source::new("A", "https://a.example"));
+        assert!(state.dirty_sources);
+        assert_eq!(state.sources.len(), 1);
+        assert_eq!(state.selected_source_index, Some(0));
+    }
+
+    #[test]
+    fn test_delete_selected_source_marks_dirty() {
+        let mut state = UiState::default();
+        state.set_sources(vec![crate::model::config::Source::new(
+            "A",
+            "https://a.example",
+        )]);
+        let removed = state.delete_selected_source();
+        assert!(removed.is_some());
+        assert!(state.dirty_sources);
+        assert!(state.sources.is_empty());
     }
 }

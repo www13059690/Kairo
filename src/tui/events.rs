@@ -13,6 +13,11 @@ pub enum UiAction {
     Delete,
     Save,
     Cancel,
+    EditorNextField,
+    EditorPreviousField,
+    EditorBackspace,
+    EditorSubmit,
+    EditorChar(char),
     None,
 }
 
@@ -30,6 +35,18 @@ impl UiAction {
             KeyCode::Char('d') => Some(Self::Delete),
             KeyCode::Char('s') => Some(Self::Save),
             KeyCode::Esc => Some(Self::Cancel),
+            _ => None,
+        }
+    }
+
+    pub fn from_editor_key(event: KeyEvent) -> Option<Self> {
+        match event.code {
+            KeyCode::Esc => Some(Self::Cancel),
+            KeyCode::Tab => Some(Self::EditorNextField),
+            KeyCode::BackTab => Some(Self::EditorPreviousField),
+            KeyCode::Backspace => Some(Self::EditorBackspace),
+            KeyCode::Enter => Some(Self::EditorSubmit),
+            KeyCode::Char(ch) => Some(Self::EditorChar(ch)),
             _ => None,
         }
     }
