@@ -105,6 +105,7 @@ pub fn ensure_initialized() -> Result<()> {
     let dir = config_dir();
     std::fs::create_dir_all(&dir)?;
     ensure_file(&dir.join("config.toml"), &default_config_toml())?;
+    ensure_file(&dir.join("sources.toml"), &default_sources_toml())?;
     Ok(())
 }
 
@@ -117,6 +118,10 @@ fn ensure_file(path: &Path, content: &str) -> Result<()> {
 
 fn default_config_toml() -> String {
     toml::to_string_pretty(&AppConfig::default()).unwrap_or_default()
+}
+
+fn default_sources_toml() -> String {
+    toml::to_string_pretty(&SourcesConfig::default()).unwrap_or_default()
 }
 
 #[cfg(test)]

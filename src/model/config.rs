@@ -269,6 +269,14 @@ pub struct SourcesConfig {
     pub sources: Vec<Source>,
 }
 
+impl Default for SourcesConfig {
+    fn default() -> Self {
+        Self {
+            sources: vec![Source::new("Rust语言中文社区", "https://rustcc.cn/")],
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
