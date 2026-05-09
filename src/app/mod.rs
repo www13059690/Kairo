@@ -5,3 +5,4 @@ pub mod crawl;
 pub mod crawl_service;
 pub mod doc_service;
 pub mod rag_service;
+pub mod ui_facade;
