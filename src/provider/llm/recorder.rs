@@ -164,7 +164,13 @@ mod tests {
     use crate::model::chat::{ChatMessage, Role};
 
     fn temp_dir() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("kairo_recorder_test_{}", std::process::id()));
+        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let id = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "kairo_recorder_test_{}_{}",
+            std::process::id(),
+            id
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
