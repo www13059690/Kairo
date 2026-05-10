@@ -19,6 +19,10 @@ pub enum EditorField {
     XPath,
     IncludeTags,
     ExcludeTags,
+    CrawlMode,
+    LinkSelector,
+    Interests,
+    MaxLinks,
 }
 
 #[derive(Debug, Clone)]
@@ -35,6 +39,10 @@ pub struct SourceEditorState {
     pub only_main_content: bool,
     pub include_tags: String,
     pub exclude_tags: String,
+    pub crawl_mode: String,
+    pub link_selector: String,
+    pub interests: String,
+    pub max_links: String,
     pub active_field: EditorField,
 }
 
@@ -69,6 +77,13 @@ impl SourceEditorState {
             only_main_content: source.only_main_content.unwrap_or(true),
             include_tags: source.include_tags.join(","),
             exclude_tags: source.exclude_tags.join(","),
+            crawl_mode: match source.crawl_mode {
+                crate::model::config::CrawlMode::Single => "single".to_string(),
+                crate::model::config::CrawlMode::Listing => "listing".to_string(),
+            },
+            link_selector: source.link_selector.clone().unwrap_or_default(),
+            interests: source.interests.join(", "),
+            max_links: source.max_links.to_string(),
             active_field: EditorField::Name,
         }
     }
@@ -98,10 +113,13 @@ impl SourceEditorState {
             only_main_content: Some(self.only_main_content),
             include_tags: split_tags(&self.include_tags),
             exclude_tags: split_tags(&self.exclude_tags),
-            crawl_mode: CrawlMode::default(),
-            link_selector: None,
-            interests: Vec::new(),
-            max_links: default_max_links(),
+            crawl_mode: match self.crawl_mode.trim() {
+                "listing" => CrawlMode::Listing,
+                _ => CrawlMode::Single,
+            },
+            link_selector: non_empty(&self.link_selector),
+            interests: split_tags(&self.interests),
+            max_links: self.max_links.trim().parse().unwrap_or(default_max_links()),
         };
         validate_source_for_save(&source)?;
         Ok(source)
@@ -115,19 +133,27 @@ impl SourceEditorState {
             EditorField::Selector => EditorField::XPath,
             EditorField::XPath => EditorField::IncludeTags,
             EditorField::IncludeTags => EditorField::ExcludeTags,
-            EditorField::ExcludeTags => EditorField::Name,
+            EditorField::ExcludeTags => EditorField::CrawlMode,
+            EditorField::CrawlMode => EditorField::LinkSelector,
+            EditorField::LinkSelector => EditorField::Interests,
+            EditorField::Interests => EditorField::MaxLinks,
+            EditorField::MaxLinks => EditorField::Name,
         };
     }
 
     pub fn previous_field(&mut self) {
         self.active_field = match self.active_field {
-            EditorField::Name => EditorField::ExcludeTags,
+            EditorField::Name => EditorField::MaxLinks,
             EditorField::Url => EditorField::Name,
             EditorField::CookieEnv => EditorField::Url,
             EditorField::Selector => EditorField::CookieEnv,
             EditorField::XPath => EditorField::Selector,
             EditorField::IncludeTags => EditorField::XPath,
             EditorField::ExcludeTags => EditorField::IncludeTags,
+            EditorField::CrawlMode => EditorField::ExcludeTags,
+            EditorField::LinkSelector => EditorField::CrawlMode,
+            EditorField::Interests => EditorField::LinkSelector,
+            EditorField::MaxLinks => EditorField::Interests,
         };
     }
 
@@ -148,6 +174,10 @@ impl SourceEditorState {
             EditorField::XPath => &mut self.xpath,
             EditorField::IncludeTags => &mut self.include_tags,
             EditorField::ExcludeTags => &mut self.exclude_tags,
+            EditorField::CrawlMode => &mut self.crawl_mode,
+            EditorField::LinkSelector => &mut self.link_selector,
+            EditorField::Interests => &mut self.interests,
+            EditorField::MaxLinks => &mut self.max_links,
         }
     }
 }
@@ -223,5 +253,36 @@ mod tests {
         editor.active_field = EditorField::Name;
         editor.next_field();
         assert_eq!(editor.active_field, EditorField::Url);
+    }
+
+    #[test]
+    fn test_editor_roundtrip_listing_source() {
+        let mut source = Source::new("V2EX", "https://v2ex.com");
+        source.crawl_mode = crate::model::config::CrawlMode::Listing;
+        source.link_selector = Some("a.topic-link".to_string());
+        source.interests = vec!["Rust".to_string(), "LLM".to_string()];
+        source.max_links = 15;
+
+        let editor = SourceEditorState::from_source(&source);
+        assert_eq!(editor.crawl_mode, "listing");
+        assert_eq!(editor.link_selector, "a.topic-link");
+        assert_eq!(editor.interests, "Rust, LLM");
+        assert_eq!(editor.max_links, "15");
+
+        let restored = editor.to_source().unwrap();
+        assert_eq!(restored.crawl_mode, crate::model::config::CrawlMode::Listing);
+        assert_eq!(restored.link_selector.as_deref(), Some("a.topic-link"));
+        assert_eq!(restored.interests, vec!["Rust", "LLM"]);
+        assert_eq!(restored.max_links, 15);
+    }
+
+    #[test]
+    fn test_editor_next_field_includes_listing_fields() {
+        let mut editor = SourceEditorState::new();
+        editor.active_field = EditorField::Interests;
+        editor.next_field();
+        assert_eq!(editor.active_field, EditorField::MaxLinks);
+        editor.next_field();
+        assert_eq!(editor.active_field, EditorField::Name); // wraps
     }
 }
