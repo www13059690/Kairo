@@ -2,6 +2,7 @@ use crate::app::rag_service::RagService;
 use crate::cli::args::AskArgs;
 use crate::infra::error::Result;
 use crate::model::config::AppConfig;
+use crate::provider::llm::recorder::LlmRecorder;
 use rustyline::DefaultEditor;
 use tracing::info;
 
@@ -12,11 +13,19 @@ pub async fn handle(args: AskArgs, config: &AppConfig) -> Result<()> {
     }
     rag_config.top_k = args.top_k;
 
-    let service = RagService::new(
+    let log_dir = crate::infra::config::config_dir().join("log/llm_record");
+    let recorder = LlmRecorder::new(
+        log_dir,
+        config.log.llm_max_file_size,
+        config.log.llm_max_files,
+    )?;
+
+    let mut service = RagService::new(
         &config.qdrant,
         &config.embedding,
         &config.llm,
         rag_config,
+        recorder,
     )?;
 
     let mut conversation = if args.no_history {

@@ -3,6 +3,7 @@ use crate::infra::config::data_dir;
 use crate::model::chat::{ChatMessage, Conversation};
 use crate::model::config::{EmbeddingConfig, LlmConfig, QdrantConfig, RagConfig};
 use crate::provider::embedding::EmbeddingProvider;
+use crate::provider::llm::recorder::LlmRecorder;
 use crate::provider::llm::LlmProvider;
 use crate::store::client::StoreClient;
 use crate::store::vector::{SearchResult, VectorOps};
@@ -58,6 +59,7 @@ pub struct RagService {
     embedding_provider: Box<dyn EmbeddingProvider>,
     llm_provider: Box<dyn LlmProvider>,
     rag_config: RagConfig,
+    recorder: LlmRecorder,
 }
 
 impl RagService {
@@ -66,6 +68,7 @@ impl RagService {
         embedding_config: &EmbeddingConfig,
         llm_config: &LlmConfig,
         rag_config: RagConfig,
+        recorder: LlmRecorder,
     ) -> Result<Self> {
         let client = StoreClient::new(qdrant_config)?;
         let embedding_provider =
@@ -77,12 +80,13 @@ impl RagService {
             embedding_provider,
             llm_provider,
             rag_config,
+            recorder,
         })
     }
 
     /// Ask a question and get an answer based on retrieved context.
     pub async fn ask(
-        &self,
+        &mut self,
         collection: &str,
         question: &str,
         conversation: &mut Conversation,
@@ -100,7 +104,13 @@ impl RagService {
             "以下是与问题相关的文档片段：\n\n{context}\n\n用户问题：{question}"
         )));
 
-        let answer = self.llm_provider.chat(&messages).await?;
+        let answer = crate::provider::llm::chat(
+            &*self.llm_provider,
+            &messages,
+            "rag",
+            &mut self.recorder,
+        )
+        .await?;
 
         conversation.push(ChatMessage::user(question.to_string()));
         conversation.push(ChatMessage::assistant(answer.clone()));
