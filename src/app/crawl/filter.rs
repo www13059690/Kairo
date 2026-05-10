@@ -3,11 +3,17 @@ use crate::model::config::LinkMeta;
 use crate::prompt::listing_filter::{keyword_filter, FilterInput, ListingFilterPrompt};
 use crate::prompt::PromptTemplate;
 use crate::provider::llm::LlmProvider;
+use crate::provider::llm::recorder::LlmRecorder;
 use async_trait::async_trait;
 
 #[async_trait]
 pub trait ContentFilter: Send + Sync {
-    async fn filter(&self, links: &[LinkMeta], interests: &[String]) -> Result<Vec<LinkMeta>>;
+    async fn filter(
+        &self,
+        links: &[LinkMeta],
+        interests: &[String],
+        recorder: &mut LlmRecorder,
+    ) -> Result<Vec<LinkMeta>>;
 }
 
 pub struct LlmContentFilter {
@@ -26,10 +32,21 @@ impl LlmContentFilter {
 
 #[async_trait]
 impl ContentFilter for LlmContentFilter {
-    async fn filter(&self, links: &[LinkMeta], interests: &[String]) -> Result<Vec<LinkMeta>> {
+    async fn filter(
+        &self,
+        links: &[LinkMeta],
+        interests: &[String],
+        recorder: &mut LlmRecorder,
+    ) -> Result<Vec<LinkMeta>> {
         let input = FilterInput { links, interests };
         let messages = self.prompt.build_messages(&input)?;
-        let response = self.llm.chat(&messages).await?;
+        let response = crate::provider::llm::chat(
+            &*self.llm,
+            &messages,
+            "crawl",
+            recorder,
+        )
+        .await?;
 
         match self.prompt.parse_response(&response) {
             Ok(output) if !output.selected_indices.is_empty() => {
@@ -39,10 +56,7 @@ impl ContentFilter for LlmContentFilter {
                     .filter_map(|i| links.get(i).cloned())
                     .collect())
             }
-            _ => {
-                // LLM returned empty or unparseable — fall back to keyword matching
-                Ok(keyword_filter(links, interests))
-            }
+            _ => Ok(keyword_filter(links, interests)),
         }
     }
 }
@@ -56,8 +70,9 @@ pub async fn filter_with_fallback(
     filter: &dyn ContentFilter,
     links: &[LinkMeta],
     interests: &[String],
+    recorder: &mut LlmRecorder,
 ) -> Vec<LinkMeta> {
-    match filter.filter(links, interests).await {
+    match filter.filter(links, interests, recorder).await {
         Ok(filtered) if !filtered.is_empty() => filtered,
         _ => keyword_filter(links, interests),
     }
@@ -68,6 +83,7 @@ mod tests {
     use super::*;
     use crate::infra::error::{AppError, Result};
     use crate::model::chat::ChatMessage;
+    use crate::provider::llm::recorder::LlmRecorder;
 
     /// A mock LLM that returns a fixed response.
     struct MockLlm {
@@ -97,6 +113,11 @@ mod tests {
         }
     }
 
+    fn test_recorder() -> LlmRecorder {
+        let dir = std::env::temp_dir().join(format!("kairo_filter_test_{}", std::process::id()));
+        LlmRecorder::new(dir, 1024, 10).unwrap()
+    }
+
     fn sample_links() -> Vec<LinkMeta> {
         vec![
             LinkMeta {
@@ -121,7 +142,7 @@ mod tests {
         let links = sample_links();
         let interests = vec!["Rust".to_string()];
 
-        let result = filter.filter(&links, &interests).await.unwrap();
+        let result = filter.filter(&links, &interests, &mut test_recorder()).await.unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "Rust ownership guide");
     }
@@ -135,8 +156,7 @@ mod tests {
         let links = sample_links();
         let interests = vec!["Rust".to_string()];
 
-        let result = filter.filter(&links, &interests).await.unwrap();
-        // Empty response triggers keyword fallback
+        let result = filter.filter(&links, &interests, &mut test_recorder()).await.unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "Rust ownership guide");
     }
@@ -150,8 +170,7 @@ mod tests {
         let links = sample_links();
         let interests = vec!["Rust".to_string()];
 
-        let result = filter.filter(&links, &interests).await.unwrap();
-        // Malformed response triggers keyword fallback
+        let result = filter.filter(&links, &interests, &mut test_recorder()).await.unwrap();
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "Rust ownership guide");
     }
@@ -161,7 +180,7 @@ mod tests {
         let links = sample_links();
         let interests = vec!["Rust".to_string()];
         let filter = LlmContentFilter::new(Box::new(FailingLlm));
-        let result = filter_with_fallback(&filter, &links, &interests).await;
+        let result = filter_with_fallback(&filter, &links, &interests, &mut test_recorder()).await;
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "Rust ownership guide");
     }

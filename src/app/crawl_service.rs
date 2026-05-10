@@ -5,6 +5,7 @@ use crate::app::crawl::filter::{LlmContentFilter, filter_with_fallback};
 use crate::app::crawl::store::{MarkdownFileStore, PageStore};
 use crate::infra::error::{AppError, Result};
 use crate::model::config::{AppConfig, CrawlConfig, CrawlMode, FetcherKind, Source};
+use crate::provider::llm::recorder::LlmRecorder;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -16,6 +17,7 @@ pub struct CrawlService {
     discoverer: HtmlLinkDiscoverer,
     app_config: AppConfig,
     filter: Option<LlmContentFilter>,
+    recorder: LlmRecorder,
 }
 
 #[derive(Debug, Default)]
@@ -37,6 +39,12 @@ impl CrawlService {
         let extractor = CrwContentExtractor;
         let store = MarkdownFileStore::new(config.output_dir.clone());
         let discoverer = HtmlLinkDiscoverer;
+        let log_dir = crate::infra::config::config_dir().join("log/llm_record");
+        let recorder = LlmRecorder::new(
+            log_dir,
+            app_config.log.llm_max_file_size,
+            app_config.log.llm_max_files,
+        )?;
         Ok(Self {
             fetcher,
             extractor,
@@ -45,6 +53,7 @@ impl CrawlService {
             discoverer,
             app_config: app_config.clone(),
             filter: None,
+            recorder,
         })
     }
 
@@ -122,7 +131,7 @@ impl CrawlService {
         }
     }
 
-    async fn crawl_listing(&self, source: &Source) -> Result<CrawlReport> {
+    async fn crawl_listing(&mut self, source: &Source) -> Result<CrawlReport> {
         let listing_page = self.fetcher.fetch(source).await?;
         let links = self.discoverer.discover(source, &listing_page)?;
 
@@ -138,7 +147,7 @@ impl CrawlService {
             links
         } else {
             let filter = self.filter.as_ref().expect("filter must be initialized before crawl_listing");
-            let filtered = filter_with_fallback(filter, &links, &source.interests).await;
+            let filtered = filter_with_fallback(filter, &links, &source.interests, &mut self.recorder).await;
             println!("  LLM 筛选后 {} 个链接", filtered.len());
             filtered
         };
