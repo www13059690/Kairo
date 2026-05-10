@@ -2,6 +2,7 @@ use crate::app::{doc_service, rag_service};
 use crate::cli::args::DebugCommands;
 use crate::infra::error::Result;
 use crate::model::config::AppConfig;
+use crate::provider::llm::recorder::LlmRecorder;
 use crate::store::client::StoreClient;
 use serde::Serialize;
 use std::hash::{Hash, Hasher};
@@ -168,12 +169,19 @@ async fn handle_chat(
     let embed_provider = crate::provider::embedding::create_provider(&config.embedding)?;
     let llm_provider = crate::provider::llm::create_provider(&config.llm)?;
 
+    let log_dir = crate::infra::config::config_dir().join("log/llm_record");
+    let mut recorder = LlmRecorder::new(
+        log_dir,
+        config.log.llm_max_file_size,
+        config.log.llm_max_files,
+    )?;
+
     let query_vector = rag_service::embed_query(question, &*embed_provider).await?;
     let results =
         rag_service::search(collection, query_vector.clone(), &client, config.rag.top_k).await?;
     let messages = rag_service::build_messages(collection, question, &results, &config.rag).await?;
 
-    let answer = llm_provider.chat(&messages).await?;
+    let answer = crate::provider::llm::chat(&*llm_provider, &messages, "debug", &mut recorder).await?;
 
     let output = serde_json::json!({
         "collection": collection,
