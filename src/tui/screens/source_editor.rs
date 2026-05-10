@@ -1,6 +1,6 @@
 use crate::app::ui_facade::validate_source_for_save;
 use crate::infra::error::Result;
-use crate::model::config::{AuthConfig, ExtractorKind, FetcherKind, Source};
+use crate::model::config::{AuthConfig, CrawlMode, ExtractorKind, FetcherKind, Source, default_max_links};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +98,10 @@ impl SourceEditorState {
             only_main_content: Some(self.only_main_content),
             include_tags: split_tags(&self.include_tags),
             exclude_tags: split_tags(&self.exclude_tags),
+            crawl_mode: CrawlMode::default(),
+            link_selector: None,
+            interests: Vec::new(),
+            max_links: default_max_links(),
         };
         validate_source_for_save(&source)?;
         Ok(source)

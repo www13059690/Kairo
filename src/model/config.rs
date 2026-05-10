@@ -19,6 +19,8 @@ pub struct AppConfig {
     pub history: HistoryConfig,
     #[serde(default)]
     pub crawl: CrawlConfig,
+    #[serde(default)]
+    pub weak_llm: Option<LlmConfig>,
 }
 
 impl Default for AppConfig {
@@ -32,6 +34,7 @@ impl Default for AppConfig {
             rag: RagConfig::default(),
             history: HistoryConfig::default(),
             crawl: CrawlConfig::default(),
+            weak_llm: None,
         }
     }
 }
@@ -225,6 +228,23 @@ fn default_only_main_content() -> Option<bool> {
     Some(true)
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CrawlMode {
+    Single,
+    Listing,
+}
+
+impl Default for CrawlMode {
+    fn default() -> Self {
+        Self::Single
+    }
+}
+
+pub fn default_max_links() -> usize {
+    20
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Source {
     pub name: String,
@@ -245,6 +265,14 @@ pub struct Source {
     pub include_tags: Vec<String>,
     #[serde(default)]
     pub exclude_tags: Vec<String>,
+    #[serde(default)]
+    pub crawl_mode: CrawlMode,
+    #[serde(default)]
+    pub link_selector: Option<String>,
+    #[serde(default)]
+    pub interests: Vec<String>,
+    #[serde(default = "default_max_links")]
+    pub max_links: usize,
 }
 
 impl Source {
@@ -260,6 +288,10 @@ impl Source {
             only_main_content: default_only_main_content(),
             include_tags: Vec::new(),
             exclude_tags: Vec::new(),
+            crawl_mode: CrawlMode::default(),
+            link_selector: None,
+            interests: Vec::new(),
+            max_links: default_max_links(),
         }
     }
 }
@@ -365,5 +397,59 @@ url = "https://blog.rust-lang.org"
         assert_eq!(config.sources.len(), 1);
         assert_eq!(config.sources[0].fetcher, FetcherKind::Http);
         assert_eq!(config.sources[0].auth, AuthConfig::None);
+    }
+
+    #[test]
+    fn test_crawl_mode_default_is_single() {
+        let toml_str = r#"
+name = "Blog"
+url = "https://blog.example.com"
+"#;
+        let source: Source = toml::from_str(toml_str).unwrap();
+        assert_eq!(source.crawl_mode, CrawlMode::Single);
+        assert!(source.link_selector.is_none());
+        assert!(source.interests.is_empty());
+        assert_eq!(source.max_links, 20);
+    }
+
+    #[test]
+    fn test_crawl_mode_listing_deserializes() {
+        let toml_str = r#"
+name = "V2EX"
+url = "https://v2ex.com"
+crawl_mode = "listing"
+link_selector = "a.topic-link"
+interests = ["Rust", "LLM"]
+max_links = 10
+"#;
+        let source: Source = toml::from_str(toml_str).unwrap();
+        assert_eq!(source.crawl_mode, CrawlMode::Listing);
+        assert_eq!(source.link_selector.as_deref(), Some("a.topic-link"));
+        assert_eq!(source.interests, vec!["Rust", "LLM"]);
+        assert_eq!(source.max_links, 10);
+    }
+
+    #[test]
+    fn test_app_config_weak_llm_default_none() {
+        let toml_str = r#"
+[llm]
+model = "gpt-4o"
+"#;
+        let config: AppConfig = toml::from_str(toml_str).unwrap();
+        assert!(config.weak_llm.is_none());
+    }
+
+    #[test]
+    fn test_app_config_weak_llm_deserializes() {
+        let toml_str = r#"
+[llm]
+model = "gpt-4o"
+
+[weak_llm]
+model = "gpt-4o-mini"
+"#;
+        let config: AppConfig = toml::from_str(toml_str).unwrap();
+        let weak = config.weak_llm.unwrap();
+        assert_eq!(weak.model, "gpt-4o-mini");
     }
 }

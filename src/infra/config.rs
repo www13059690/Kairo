@@ -279,6 +279,7 @@ mod tests {
                 delay_ms: 250,
                 user_agent: "TestAgent/1.0".to_string(),
             },
+            weak_llm: None,
         };
 
         let serialized = toml::to_string_pretty(&config).unwrap();
