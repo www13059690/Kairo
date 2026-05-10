@@ -20,8 +20,8 @@ rustyline = "14"
 walkdir = "2"
 base64 = "0.22"
 zip = "2"
-scraper = "0.25"
-url = "2"
+scraper = { version = "0.25", optional = true }
+url = { version = "2", optional = true }
 pdf-extract = { version = "0.7", optional = true }
 crw-extract = { version = "0.3.5", optional = true }
 crw-core = { version = "0.3.6", optional = true }
@@ -33,5 +33,5 @@ default = ["pdf-support", "docx-support", "pptx-support", "crawl-support", "tui-
 pdf-support = ["dep:pdf-extract"]
 docx-support = []
 pptx-support = []
-crawl-support = ["dep:crw-extract", "dep:crw-core"]
+crawl-support = ["dep:crw-extract", "dep:crw-core", "dep:scraper", "dep:url"]
 tui-support = ["dep:ratatui", "dep:crossterm"]
