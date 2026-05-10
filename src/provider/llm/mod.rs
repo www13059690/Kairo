@@ -33,6 +33,35 @@ pub fn create_provider(config: &LlmConfig) -> Result<Box<dyn LlmProvider>> {
     }
 }
 
+pub async fn chat(
+    provider: &dyn LlmProvider,
+    messages: &[ChatMessage],
+    source: &str,
+    recorder: &mut recorder::LlmRecorder,
+) -> Result<String> {
+    let start = std::time::Instant::now();
+    let response = provider.chat(messages).await;
+    let elapsed = start.elapsed();
+
+    let record = recorder::LlmRecord {
+        timestamp: chrono::Utc::now().to_rfc3339(),
+        source: source.to_string(),
+        provider: provider.name().to_string(),
+        latency_ms: elapsed.as_millis() as u64,
+        messages: messages.to_vec(),
+        response: match &response {
+            Ok(r) => r.clone(),
+            Err(e) => format!("[ERROR] {e}"),
+        },
+    };
+
+    if let Err(e) = recorder.write(&record) {
+        eprintln!("LLM 日志写入失败: {e}");
+    }
+
+    response
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
