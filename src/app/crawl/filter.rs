@@ -48,6 +48,10 @@ impl ContentFilter for LlmContentFilter {
 }
 
 /// Filter with LLM, falling back to keyword matching on error.
+///
+/// Two-layer fallback design:
+/// - `LlmContentFilter::filter` handles parse/empty failures internally (LLM responded with bad data)
+/// - This function adds a second safety net for LLM errors (LLM unavailable) and empty final results
 pub async fn filter_with_fallback(
     filter: &dyn ContentFilter,
     links: &[LinkMeta],
@@ -133,6 +137,21 @@ mod tests {
 
         let result = filter.filter(&links, &interests).await.unwrap();
         // Empty response triggers keyword fallback
+        assert_eq!(result.len(), 1);
+        assert_eq!(result[0].title, "Rust ownership guide");
+    }
+
+    #[tokio::test]
+    async fn test_llm_filter_fallback_on_malformed_response() {
+        let mock = MockLlm {
+            response: "I cannot help with that".to_string(),
+        };
+        let filter = LlmContentFilter::new(Box::new(mock));
+        let links = sample_links();
+        let interests = vec!["Rust".to_string()];
+
+        let result = filter.filter(&links, &interests).await.unwrap();
+        // Malformed response triggers keyword fallback
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].title, "Rust ownership guide");
     }
