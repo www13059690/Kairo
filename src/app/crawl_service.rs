@@ -1,8 +1,10 @@
+use crate::app::crawl::discoverer::{HtmlLinkDiscoverer, LinkDiscoverer};
 use crate::app::crawl::extractor::{ContentExtractor, CrwContentExtractor};
 use crate::app::crawl::fetcher::{HttpFetcher, PageFetcher};
+use crate::app::crawl::filter::{LlmContentFilter, filter_with_fallback};
 use crate::app::crawl::store::{MarkdownFileStore, PageStore};
 use crate::infra::error::{AppError, Result};
-use crate::model::config::{CrawlConfig, FetcherKind, Source};
+use crate::model::config::{AppConfig, CrawlConfig, CrawlMode, FetcherKind, Source};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -11,6 +13,8 @@ pub struct CrawlService {
     extractor: CrwContentExtractor,
     store: MarkdownFileStore,
     config: CrawlConfig,
+    discoverer: HtmlLinkDiscoverer,
+    filter: LlmContentFilter,
 }
 
 #[derive(Debug, Default)]
@@ -27,15 +31,20 @@ impl CrawlReport {
 }
 
 impl CrawlService {
-    pub fn new(config: CrawlConfig) -> Result<Self> {
+    pub fn new(config: CrawlConfig, app_config: &AppConfig) -> Result<Self> {
         let fetcher = HttpFetcher::new(config.timeout, config.user_agent.clone())?;
         let extractor = CrwContentExtractor;
         let store = MarkdownFileStore::new(config.output_dir.clone());
+        let discoverer = HtmlLinkDiscoverer;
+        let weak_llm = crate::provider::llm::create_weak_provider(app_config)?;
+        let filter = LlmContentFilter::new(weak_llm);
         Ok(Self {
             fetcher,
             extractor,
             store,
             config,
+            discoverer,
+            filter,
         })
     }
 
@@ -51,16 +60,23 @@ impl CrawlService {
                 source.url
             );
 
-            match self.crawl_source(source).await {
-                Ok(path) => {
+            let result = match source.crawl_mode {
+                CrawlMode::Single => self.crawl_source(source).await.map(|path| {
                     println!("  ✓ 已保存: {}", path.display());
-                    report.success += 1;
-                }
-                Err(e) => {
-                    println!("  ✗ 失败: {} (跳过)", e);
-                    report.failed += 1;
-                    report.errors.push(format!("{}: {}", source.name, e));
-                }
+                }),
+                CrawlMode::Listing => self.crawl_listing(source).await.map(|r| {
+                    report.success += r.success;
+                    report.failed += r.failed;
+                    report.errors.extend(r.errors);
+                }),
+            };
+
+            if let Err(e) = result {
+                println!("  ✗ 失败: {} (跳过)", e);
+                report.failed += 1;
+                report.errors.push(format!("{}: {}", source.name, e));
+            } else if source.crawl_mode == CrawlMode::Single {
+                report.success += 1;
             }
 
             if i < sources.len() - 1 {
@@ -85,6 +101,50 @@ impl CrawlService {
                 )))
             }
         }
+    }
+
+    async fn crawl_listing(&self, source: &Source) -> Result<CrawlReport> {
+        let listing_page = self.fetcher.fetch(source).await?;
+        let links = self.discoverer.discover(source, &listing_page)?;
+
+        if links.is_empty() {
+            println!("  ⚠ 未发现任何链接");
+            return Ok(CrawlReport::new());
+        }
+
+        println!("  发现 {} 个链接", links.len());
+
+        let filtered = if source.interests.is_empty() {
+            println!("  未配置 interests，全选");
+            links
+        } else {
+            let filtered = filter_with_fallback(&self.filter, &links, &source.interests).await;
+            println!("  LLM 筛选后 {} 个链接", filtered.len());
+            filtered
+        };
+
+        let mut report = CrawlReport::new();
+        for link in &filtered {
+            let mut content_source = source.clone();
+            content_source.url = link.url.clone();
+            content_source.crawl_mode = CrawlMode::Single;
+
+            match self.crawl_source(&content_source).await {
+                Ok(path) => {
+                    println!("    ✓ [{}] {}", link.title, path.display());
+                    report.success += 1;
+                }
+                Err(e) => {
+                    println!("    ✗ [{}] {}", link.title, e);
+                    report.failed += 1;
+                    report.errors.push(format!("{}: {}", link.url, e));
+                }
+            }
+
+            tokio::time::sleep(Duration::from_millis(self.config.delay_ms)).await;
+        }
+
+        Ok(report)
     }
 }
 
@@ -180,11 +240,25 @@ mod tests {
         assert_eq!(sanitize_dir_name("Rust Blog"), "rust-blog");
     }
 
+    fn test_app_config() -> AppConfig {
+        let mut config = AppConfig::default();
+        config.llm.api_key = Some("test-key".to_string());
+        config
+    }
+
+    #[test]
+    fn test_crawl_service_constructor_accepts_app_config() {
+        let app_config = test_app_config();
+        let result = CrawlService::new(app_config.crawl.clone(), &app_config);
+        assert!(result.is_ok());
+    }
+
     #[tokio::test]
     async fn test_crawl_service_counts_source_failure() {
+        let app_config = test_app_config();
         let mut config = CrawlConfig::default();
         config.timeout = 1;
-        let service = CrawlService::new(config).unwrap();
+        let service = CrawlService::new(config, &app_config).unwrap();
         let sources = vec![Source::new("bad", "http://127.0.0.1:9/not-open")];
 
         let report = service.crawl_all(&sources).await;

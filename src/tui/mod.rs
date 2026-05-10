@@ -157,7 +157,7 @@ pub async fn run(
                     Some(events::UiAction::RunSelected) => {
                         if let Some(source) = state.selected_source().cloned() {
                             let result = crate::app::ui_facade::run_crawl_for_ui(
-                                config.crawl.clone(),
+                                config,
                                 &[source.clone()],
                             )
                             .await;

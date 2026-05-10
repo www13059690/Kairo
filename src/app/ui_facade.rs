@@ -1,11 +1,9 @@
 use crate::app::doc_service::{DocService, DocumentSummary, ImportSummary};
 use crate::infra::config::default_sources_path;
 use crate::infra::error::{AppError, Result};
-#[cfg(not(feature = "crawl-support"))]
-use crate::model::config::CrawlConfig;
 use crate::model::config::{AppConfig, AuthConfig, Source, SourcesConfig};
 #[cfg(feature = "crawl-support")]
-use crate::model::config::{CrawlConfig, FetcherKind};
+use crate::model::config::FetcherKind;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -152,7 +150,7 @@ pub async fn list_collections_for_ui(config: &AppConfig) -> Result<Vec<String>> 
 
 #[cfg(feature = "crawl-support")]
 pub async fn run_crawl_for_ui(
-    crawl_config: CrawlConfig,
+    config: &AppConfig,
     sources: &[Source],
 ) -> Result<CrawlRunResult> {
     for source in sources {
@@ -165,7 +163,7 @@ pub async fn run_crawl_for_ui(
         }
     }
 
-    let service = crate::app::crawl_service::CrawlService::new(crawl_config)?;
+    let service = crate::app::crawl_service::CrawlService::new(config.crawl.clone(), config)?;
     let report = service.crawl_all(sources).await;
     Ok(CrawlRunResult {
         success: report.success,
@@ -176,7 +174,7 @@ pub async fn run_crawl_for_ui(
 
 #[cfg(not(feature = "crawl-support"))]
 pub async fn run_crawl_for_ui(
-    _crawl_config: CrawlConfig,
+    _config: &AppConfig,
     _sources: &[Source],
 ) -> Result<CrawlRunResult> {
     Err(AppError::Config(

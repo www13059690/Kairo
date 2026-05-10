@@ -34,7 +34,7 @@ pub async fn handle(
             return Err(AppError::Config("没有可爬取的源".to_string()));
         }
 
-        let service = CrawlService::new(crawl_config)?;
+        let service = CrawlService::new(crawl_config, config)?;
         let report = service.crawl_all(&sources).await;
         println!("完成: {} 成功, {} 失败", report.success, report.failed);
 
