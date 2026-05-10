@@ -1,5 +1,13 @@
 use serde::{Deserialize, Serialize};
 
+/// A link discovered from a listing page.
+#[derive(Debug, Clone)]
+pub struct LinkMeta {
+    pub url: String,
+    pub title: String,
+    pub summary: Option<String>,
+}
+
 /// Top-level application configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {

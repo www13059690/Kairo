@@ -1,14 +1,7 @@
 use super::PromptTemplate;
 use crate::infra::error::Result;
 use crate::model::chat::{ChatMessage, Role};
-
-/// A link discovered from a listing page.
-#[derive(Debug, Clone)]
-pub struct LinkMeta {
-    pub url: String,
-    pub title: String,
-    pub summary: Option<String>,
-}
+use crate::model::config::LinkMeta;
 
 pub struct FilterInput<'a> {
     pub links: &'a [LinkMeta],

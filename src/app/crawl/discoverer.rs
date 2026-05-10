@@ -1,7 +1,7 @@
 use crate::app::crawl::fetcher::FetchedPage;
 use crate::infra::error::{AppError, Result};
 use crate::model::config::Source;
-use crate::prompt::listing_filter::LinkMeta;
+use crate::model::config::LinkMeta;
 
 pub trait LinkDiscoverer: Send + Sync {
     fn discover(&self, source: &Source, page: &FetchedPage) -> Result<Vec<LinkMeta>>;
