@@ -41,7 +41,7 @@ impl LlmRecorder {
         };
 
         if recorder.current_writer.is_none() {
-            recorder.open_new_file()?;
+            recorder.open_new_file(false)?;
         }
 
         Ok(recorder)
@@ -85,14 +85,14 @@ impl LlmRecorder {
         }
     }
 
-    fn open_new_file(&mut self) -> Result<()> {
+    fn open_new_file(&mut self, truncate: bool) -> Result<()> {
         if self.current_index > self.max_files {
             self.current_index = 1;
         }
 
         let path = Self::file_path(&self.log_dir, self.current_index);
 
-        if path.exists() {
+        if truncate && path.exists() {
             fs::remove_file(&path)
                 .map_err(|e| AppError::Config(format!("删除旧日志文件失败: {e}")))?;
         }
@@ -104,7 +104,9 @@ impl LlmRecorder {
             .map_err(|e| AppError::Config(format!("打开日志文件失败: {e}")))?;
 
         self.current_writer = Some(BufWriter::new(file));
-        self.current_size = 0;
+        if truncate {
+            self.current_size = 0;
+        }
         Ok(())
     }
 
@@ -123,7 +125,7 @@ impl LlmRecorder {
             }
         }
 
-        self.open_new_file()
+        self.open_new_file(true)
     }
 
     pub fn write(&mut self, record: &LlmRecord) -> Result<()> {
@@ -154,4 +156,105 @@ fn parse_file_index(name: &str) -> Option<usize> {
     let name = name.strip_prefix("llm_record_")?;
     let name = name.strip_suffix(".jsonl")?;
     name.parse::<usize>().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::chat::{ChatMessage, Role};
+
+    fn temp_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("kairo_recorder_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn sample_record(source: &str) -> LlmRecord {
+        LlmRecord {
+            timestamp: "2026-05-11T00:00:00Z".to_string(),
+            source: source.to_string(),
+            provider: "openai".to_string(),
+            latency_ms: 100,
+            messages: vec![ChatMessage {
+                role: Role::User,
+                content: "hello".to_string(),
+            }],
+            response: "hi".to_string(),
+        }
+    }
+
+    #[test]
+    fn test_recorder_creates_directory() {
+        let dir = temp_dir();
+        let subdir = dir.join("subdir");
+        let _recorder = LlmRecorder::new(subdir.clone(), 1024, 10).unwrap();
+        assert!(subdir.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_recorder_writes_record() {
+        let dir = temp_dir();
+        let mut recorder = LlmRecorder::new(dir.clone(), 1024, 10).unwrap();
+        let record = sample_record("test");
+        recorder.write(&record).unwrap();
+
+        let content = fs::read_to_string(dir.join("llm_record_001.jsonl")).unwrap();
+        assert!(content.contains("\"source\":\"test\""));
+        assert!(content.contains("\"response\":\"hi\""));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_recorder_rotates_on_full() {
+        let dir = temp_dir();
+        let mut recorder = LlmRecorder::new(dir.clone(), 50, 10).unwrap();
+
+        recorder.write(&sample_record("a")).unwrap();
+        recorder.write(&sample_record("b")).unwrap();
+
+        assert!(dir.join("llm_record_002.jsonl").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_recorder_wraps_around() {
+        let dir = temp_dir();
+        let mut recorder = LlmRecorder::new(dir.clone(), 50, 3).unwrap();
+
+        for i in 0..5 {
+            recorder.write(&sample_record(&format!("s{i}"))).unwrap();
+        }
+
+        assert!(dir.join("llm_record_001.jsonl").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_recorder_resumes_on_restart() {
+        let dir = temp_dir();
+        {
+            let mut recorder = LlmRecorder::new(dir.clone(), 1024, 10).unwrap();
+            recorder.write(&sample_record("first")).unwrap();
+        }
+        {
+            let mut recorder = LlmRecorder::new(dir.clone(), 1024, 10).unwrap();
+            recorder.write(&sample_record("second")).unwrap();
+        }
+
+        let content = fs::read_to_string(dir.join("llm_record_001.jsonl")).unwrap();
+        assert!(content.contains("first"));
+        assert!(content.contains("second"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_parse_file_index() {
+        assert_eq!(parse_file_index("llm_record_001.jsonl"), Some(1));
+        assert_eq!(parse_file_index("llm_record_100.jsonl"), Some(100));
+        assert_eq!(parse_file_index("llm_record_abc.jsonl"), None);
+        assert_eq!(parse_file_index("other.jsonl"), None);
+        assert_eq!(parse_file_index("llm_record_.jsonl"), None);
+    }
 }

@@ -280,6 +280,7 @@ mod tests {
                 user_agent: "TestAgent/1.0".to_string(),
             },
             weak_llm: None,
+            log: LogConfig::default(),
         };
 
         let serialized = toml::to_string_pretty(&config).unwrap();
