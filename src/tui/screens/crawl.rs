@@ -43,13 +43,24 @@ pub fn render_crawl(frame: &mut Frame<'_>, area: Rect, state: &UiState) {
     let details = state
         .selected_source()
         .map(|source| {
-            format!(
-                "name: {}\nurl: {}\nauth: {}\nfetcher: {:?}\n[Run Selected] [Edit] [New]",
+            let mut info = format!(
+                "name: {}\nurl: {}\nauth: {}\nfetcher: {:?}\ncrawl_mode: {:?}",
                 source.name,
                 source.url,
                 auth_label(&source.auth),
-                source.fetcher
-            )
+                source.fetcher,
+                source.crawl_mode,
+            );
+            if source.crawl_mode == crate::model::config::CrawlMode::Listing {
+                info.push_str(&format!(
+                    "\nlink_selector: {}\ninterests: {}\nmax_links: {}",
+                    source.link_selector.as_deref().unwrap_or("(none)"),
+                    source.interests.join(", "),
+                    source.max_links,
+                ));
+            }
+            info.push_str("\n[Run Selected] [Edit] [New]");
+            info
         })
         .unwrap_or_else(|| "name:\nurl:\nauth:\n[Run Selected] [Edit] [New]".to_string());
 
@@ -84,15 +95,22 @@ pub fn render_crawl(frame: &mut Frame<'_>, area: Rect, state: &UiState) {
                 Style::new().fg(Color::Gray)
             }
         };
-        let fields = [
+        let mut fields = vec![
             ("name", &editor.name, EditorField::Name),
             ("url", &editor.url, EditorField::Url),
+            ("crawl_mode", &editor.crawl_mode, EditorField::CrawlMode),
             ("cookie env", &editor.cookie_env, EditorField::CookieEnv),
             ("selector", &editor.selector, EditorField::Selector),
             ("xpath", &editor.xpath, EditorField::XPath),
             ("include_tags", &editor.include_tags, EditorField::IncludeTags),
             ("exclude_tags", &editor.exclude_tags, EditorField::ExcludeTags),
         ];
+        // Show listing-specific fields only in listing mode
+        if editor.crawl_mode == "listing" {
+            fields.push(("link_selector", &editor.link_selector, EditorField::LinkSelector));
+            fields.push(("interests", &editor.interests, EditorField::Interests));
+            fields.push(("max_links", &editor.max_links, EditorField::MaxLinks));
+        }
         let lines: Vec<Line> = fields
             .iter()
             .map(|(label, value, field)| {
@@ -184,5 +202,26 @@ mod tests {
         let text = format!("{buffer:?}");
         assert!(text.contains("Sources"));
         assert!(text.contains("no sources"));
+    }
+
+    #[test]
+    fn test_render_crawl_screen_with_listing_source() {
+        let backend = TestBackend::new(80, 30);
+        let mut terminal = Terminal::new(backend).unwrap();
+        let mut state = UiState::default();
+        let mut source = crate::model::config::Source::new("V2EX", "https://v2ex.com");
+        source.crawl_mode = crate::model::config::CrawlMode::Listing;
+        source.link_selector = Some("a.topic-link".to_string());
+        source.interests = vec!["Rust".to_string()];
+        state.set_sources(vec![source]);
+
+        terminal
+            .draw(|frame| render_crawl(frame, frame.area(), &state))
+            .unwrap();
+
+        let buffer = terminal.backend().buffer();
+        let text = format!("{buffer:?}");
+        assert!(text.contains("V2EX"));
+        assert!(text.contains("Listing"));
     }
 }
