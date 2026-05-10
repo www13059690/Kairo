@@ -163,7 +163,7 @@ pub async fn run_crawl_for_ui(
         }
     }
 
-    let service = crate::app::crawl_service::CrawlService::new(config.crawl.clone(), config)?;
+    let mut service = crate::app::crawl_service::CrawlService::new(config.crawl.clone(), config)?;
     let report = service.crawl_all(sources).await;
     Ok(CrawlRunResult {
         success: report.success,

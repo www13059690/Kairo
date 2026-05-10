@@ -14,7 +14,8 @@ pub struct CrawlService {
     store: MarkdownFileStore,
     config: CrawlConfig,
     discoverer: HtmlLinkDiscoverer,
-    filter: LlmContentFilter,
+    app_config: AppConfig,
+    filter: Option<LlmContentFilter>,
 }
 
 #[derive(Debug, Default)]
@@ -36,19 +37,36 @@ impl CrawlService {
         let extractor = CrwContentExtractor;
         let store = MarkdownFileStore::new(config.output_dir.clone());
         let discoverer = HtmlLinkDiscoverer;
-        let weak_llm = crate::provider::llm::create_weak_provider(app_config)?;
-        let filter = LlmContentFilter::new(weak_llm);
         Ok(Self {
             fetcher,
             extractor,
             store,
             config,
             discoverer,
-            filter,
+            app_config: app_config.clone(),
+            filter: None,
         })
     }
 
-    pub async fn crawl_all(&self, sources: &[Source]) -> CrawlReport {
+    fn ensure_filter(&mut self) -> Result<()> {
+        if self.filter.is_none() {
+            let weak_llm = crate::provider::llm::create_weak_provider(&self.app_config)?;
+            self.filter = Some(LlmContentFilter::new(weak_llm));
+        }
+        Ok(())
+    }
+
+    pub async fn crawl_all(&mut self, sources: &[Source]) -> CrawlReport {
+        // Lazily initialize LLM filter only if any source uses listing mode
+        if sources.iter().any(|s| s.crawl_mode == CrawlMode::Listing) {
+            if let Err(e) = self.ensure_filter() {
+                let mut report = CrawlReport::new();
+                report.failed = sources.len();
+                report.errors.push(format!("LLM 初始化失败: {e}"));
+                return report;
+            }
+        }
+
         let mut report = CrawlReport::new();
 
         for (i, source) in sources.iter().enumerate() {
@@ -79,7 +97,8 @@ impl CrawlService {
                 report.success += 1;
             }
 
-            if i < sources.len() - 1 {
+            // Skip inter-source delay for listing mode (crawl_listing already paces internally)
+            if i < sources.len() - 1 && source.crawl_mode != CrawlMode::Listing {
                 tokio::time::sleep(Duration::from_millis(self.config.delay_ms)).await;
             }
         }
@@ -118,7 +137,8 @@ impl CrawlService {
             println!("  未配置 interests，全选");
             links
         } else {
-            let filtered = filter_with_fallback(&self.filter, &links, &source.interests).await;
+            let filter = self.filter.as_ref().expect("filter must be initialized before crawl_listing");
+            let filtered = filter_with_fallback(filter, &links, &source.interests).await;
             println!("  LLM 筛选后 {} 个链接", filtered.len());
             filtered
         };
@@ -141,6 +161,7 @@ impl CrawlService {
                 }
             }
 
+            // Inter-link delay within listing (crawl_all handles inter-source delay)
             tokio::time::sleep(Duration::from_millis(self.config.delay_ms)).await;
         }
 
@@ -258,7 +279,7 @@ mod tests {
         let app_config = test_app_config();
         let mut config = CrawlConfig::default();
         config.timeout = 1;
-        let service = CrawlService::new(config, &app_config).unwrap();
+        let mut service = CrawlService::new(config, &app_config).unwrap();
         let sources = vec![Source::new("bad", "http://127.0.0.1:9/not-open")];
 
         let report = service.crawl_all(&sources).await;
