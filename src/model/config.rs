@@ -29,6 +29,8 @@ pub struct AppConfig {
     pub crawl: CrawlConfig,
     #[serde(default)]
     pub weak_llm: Option<LlmConfig>,
+    #[serde(default)]
+    pub log: LogConfig,
 }
 
 impl Default for AppConfig {
@@ -43,6 +45,7 @@ impl Default for AppConfig {
             history: HistoryConfig::default(),
             crawl: CrawlConfig::default(),
             weak_llm: None,
+            log: LogConfig::default(),
         }
     }
 }
@@ -183,6 +186,38 @@ impl Default for CrawlConfig {
             timeout: 30,
             delay_ms: 1000,
             user_agent: "kairo/0.1.0".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LogConfig {
+    #[serde(default = "default_log_dir")]
+    pub dir: String,
+    #[serde(default = "default_llm_max_file_size")]
+    pub llm_max_file_size: u64,
+    #[serde(default = "default_llm_max_files")]
+    pub llm_max_files: usize,
+}
+
+fn default_log_dir() -> String {
+    "~/.kairo/log".to_string()
+}
+
+fn default_llm_max_file_size() -> u64 {
+    1_048_576
+}
+
+fn default_llm_max_files() -> usize {
+    100
+}
+
+impl Default for LogConfig {
+    fn default() -> Self {
+        Self {
+            dir: default_log_dir(),
+            llm_max_file_size: default_llm_max_file_size(),
+            llm_max_files: default_llm_max_files(),
         }
     }
 }
