@@ -73,6 +73,15 @@ pub fn validate_source_for_save(source: &Source) -> Result<()> {
         )));
     }
 
+    if source.crawl_mode == crate::model::config::CrawlMode::Listing
+        && source.link_selector.is_none()
+    {
+        return Err(AppError::Config(format!(
+            "listing 模式需要配置 link_selector: {}",
+            source.name
+        )));
+    }
+
     match &source.auth {
         AuthConfig::None => {}
         AuthConfig::Cookie { env } => {
@@ -249,6 +258,23 @@ mod tests {
     #[test]
     fn test_validate_source_accepts_minimal_source() {
         let source = Source::new("Example", "https://example.com");
+        validate_source_for_save(&source).unwrap();
+    }
+
+    #[test]
+    fn test_validate_listing_source_requires_link_selector() {
+        let mut source = Source::new("V2EX", "https://v2ex.com");
+        source.crawl_mode = crate::model::config::CrawlMode::Listing;
+        // No link_selector set
+        let err = validate_source_for_save(&source).unwrap_err();
+        assert!(err.to_string().contains("link_selector"));
+    }
+
+    #[test]
+    fn test_validate_listing_source_with_selector_passes() {
+        let mut source = Source::new("V2EX", "https://v2ex.com");
+        source.crawl_mode = crate::model::config::CrawlMode::Listing;
+        source.link_selector = Some("a.title".to_string());
         validate_source_for_save(&source).unwrap();
     }
 }
