@@ -1,4 +1,5 @@
 pub mod openai;
+pub mod recorder;
 
 use crate::infra::error::Result;
 use crate::model::chat::ChatMessage;
